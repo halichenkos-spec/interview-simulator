@@ -11,7 +11,7 @@
     { id: 'cjf', short: 'CJF', long: 'Минуле: CJF і цінності JYSK за STAR — доказ і контрадоказ' },
     { id: 'future', short: 'Майбутнє', long: 'Майбутнє: очікування, амбіції, розвиток' },
     { id: 'ending', short: 'Фінал', long: 'Особисте, питання кандидата і наступні кроки' },
-    { id: 'after', short: 'Після', long: 'Після співбесіди: розповідь керівнику про CJF і ризики' },
+    { id: 'after', short: 'Після', long: 'Після співбесіди: ваш висновок і рішення' },
   ];
   const STAR = [
     { k: 'S', t: 'Ситуація' }, { k: 'T', t: 'Завдання' }, { k: 'A', t: 'Дії самого кандидата' }, { k: 'R', t: 'Результат у цифрах і висновки' },
@@ -263,7 +263,11 @@
       gained.push(`${title} · ${kind.t.toLowerCase()}: +${fresh.join(', +')}${isProven(g.evidence, rid) ? ' — CJF перевірено ✔' : ''}`);
     }
     for (const v of arr(o.values)) if (!g.values[v]) { g.values[v] = { text: o.text, reply: arr(o.reply).join(' ') }; const vt = VALUES.find((x) => x.id === v); if (vt) gained.push(`цінність «${vt.t}» перевірено`); }
-    g.log.push({ stage: st.stage, text: o.text, points: o.points, feedback: o.feedback || '' });
+    const bestHere = bestFrom(g.s, g.stepId);
+    const top = arr(st.options).reduce((a, c) => c.points + bestFrom(g.s, c.next) > a.points + bestFrom(g.s, a.next) ? c : a);
+    const lost = bestHere - (o.points + bestFrom(g.s, o.next));
+    g.log.push({ stage: st.stage, text: o.text, points: o.points, feedback: o.feedback || '', lost,
+      better: lost > 0 && top !== o ? { text: top.text, points: top.points, feedback: top.feedback || '' } : null });
     if (g.mode === 'train') {
       const sc = document.getElementById('score'); if (sc) sc.textContent = g.score;
       addNode('fb ' + tone(o.points),
@@ -276,6 +280,14 @@
     g.waiting = false;
     if (o.next === 'end') { g.finished = true; g.stepId = 'end'; updateStages(); return showFinish(); }
     enterStep(o.next);
+  }
+
+  // найкращий можливий бал від кроку до кінця (для розбору «що було б влучніше»)
+  function bestFrom(s, id) {
+    if (id === 'end') return 0;
+    const m = (s._best ||= {});
+    if (m[id] == null) m[id] = Math.max(...arr(s.steps[id].options).map((o) => o.points + bestFrom(s, o.next)));
+    return m[id];
   }
 
   function showFinish() {
@@ -311,7 +323,6 @@
     const reqs = arr(s.requirements);
     const C = 2 * Math.PI * 52;
     const color = r.pct >= 80 ? 'var(--good)' : r.pct >= 50 ? '#e0a100' : 'var(--bad)';
-    const mistakes = r.log.filter((l) => l.points < 0);
     app.innerHTML = `
       <header class="top">
         <button class="icon-btn" data-go="#/" aria-label="На головну">←</button>
@@ -327,6 +338,9 @@
           <div class="label">${rating(r.pct)}</div>
           <div class="pts">${r.score} з ${r.max} балів · CJF перевірено за STAR: ${r.coveredCount} з ${r.total}</div>
         </div>
+
+        <div class="section-title">Самоаналіз: розбір співбесіди</div>
+        ${selfHtml(r, s)}
 
         <div class="section-title">Критичні вимоги (CJF): доказ і контрадоказ за STAR</div>
         ${reqs.map((q) => {
@@ -355,9 +369,6 @@
         <div class="section-title">Цінності JYSK</div>
         ${VALUES.map((v) => { const got = (r.values || {})[v.id]; return `<div class="cov ${got ? 'ok' : 'miss'}"><div class="row"><span class="ico">${got ? '✔' : '✘'}</span><div><b>${v.t}</b> — ${got ? 'перевірено' : 'не перевірено'}<div class="note">${got ? `«${esc(got.text)}»` : esc(v.d)}</div></div></div></div>`; }).join('')}
 
-        <div class="section-title">Нотатка для розмови з DM</div>
-        <div class="verdict dm-note">${dmNoteHtml(r, s)}</div>
-
         ${s.verdict ? `<div class="section-title">Рішення щодо кандидата</div>
         <div class="verdict">
           <div class="your">${r.decisionOk ? '✔' : '✘'} Ваше рішення: ${esc(r.decisionText || 'не прийнято')}</div>
@@ -368,8 +379,6 @@
         <div class="section-title">Бали за етапами</div>
         <div class="stage-sum">${scenarioStages(s).map((st) => `<div><b>${r.stageScores[st.id] != null ? signed(r.stageScores[st.id]) : '—'}</b>${st.short}</div>`).join('')}</div>
 
-        ${mistakes.length ? `<div class="section-title">Над чим попрацювати (${mistakes.length})</div>
-        ${mistakes.map(logItem).join('')}` : ''}
 
         <div class="section-title">Уся співбесіда крок за кроком</div>
         ${r.log.map(logItem).join('')}
@@ -380,24 +389,53 @@
       </main>`;
     document.getElementById('share').onclick = () => shareResult(r, s);
   }
-  // Нотатка «що побачив / що насторожило» — з того, що кандидат реально відповів
-  function dmNote(r, s) {
-    const reqs = arr(s.requirements);
-    const lines = [];
-    for (const q of reqs) {
-      const st = isProven(r.evidence, q.id) ? '✔' : anyOf(r.evidence, q.id) ? '◐' : '✘';
-      lines.push({ h: `${st} ${q.title}`, items: (r.evidenceBy[q.id] || []).filter((e) => e.reply).map((e) => `${e.kind}: ${e.reply}`) });
-    }
-    const gaps = [];
-    for (const q of reqs) for (const kd of KINDS) if (!full(r.evidence, kd.k, q.id)) gaps.push(`${q.title} — ${kd.long}: ${starOf(r.evidence, kd.k, q.id).size ? 'неповний STAR' : 'немає'}`);
-    for (const v of VALUES) if (!(r.values || {})[v.id]) gaps.push(`Цінність «${v.t}» не перевірено`);
-    return { lines, gaps };
+  // Самоаналіз керуючого: де втрачено бали, що було б влучніше, що лишилося неперевіреним
+  function plural(n, one, few, many) {
+    const a = Math.abs(n) % 100, b = a % 10;
+    return a > 10 && a < 20 ? many : b === 1 ? one : b >= 2 && b <= 4 ? few : many;
   }
-  function dmNoteHtml(r, s) {
-    const n = dmNote(r, s);
-    return `<p class="muted" style="margin:0 0 8px">Що ви реально почули від кандидата. Ризики — те, що лишилося неперевіреним.</p>` +
-      n.lines.map((l) => `<div class="your">${esc(l.h)}</div>${l.items.length ? `<ul>${l.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '<p class="muted">Фактів не зібрано.</p>'}`).join('') +
-      (n.gaps.length ? `<div class="your" style="margin-top:8px">Не перевірено / ризики</div><ul>${n.gaps.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : '');
+  function selfReview(r, s) {
+    const reqs = arr(s.requirements);
+    const st = (id) => STAGES.find((x) => x.id === id)?.short || id;
+    const errors = r.log.filter((l) => l.points < 0);
+    const weak = r.log.filter((l) => l.points >= 0 && (l.lost || 0) > 0);
+    const gaps = [];
+    for (const q of reqs) for (const kd of KINDS) if (!full(r.evidence, kd.k, q.id)) {
+      const have = starOf(r.evidence, kd.k, q.id);
+      gaps.push(`${q.title} — ${kd.long}: ${have.size ? 'бракує ' + STAR.filter((x) => !have.has(x.k)).map((x) => x.k).join(', ') : 'не запитали'}`);
+    }
+    const avail = new Set(Object.values(s.steps).flatMap((x) => arr(x.options).flatMap((o) => arr(o.values))));
+    for (const v of VALUES) if (avail.has(v.id) && !(r.values || {})[v.id]) gaps.push(`Цінність «${v.t}» не перевірили`);
+    const lostTotal = r.max - r.score;
+    return { errors, weak, gaps, lostTotal, st, decisionWrong: s.verdict && !r.decisionOk };
+  }
+  function reviewItem(l, st) {
+    return `<div class="log-item ${tone(l.points)}"><span class="p">${signed(l.points)}</span>
+      <div class="q"><span class="muted">${esc(st(l.stage))} · </span>${esc(l.text)}</div>
+      ${l.feedback ? `<div class="f">${esc(l.feedback)}</div>` : ''}
+      ${l.better ? `<div class="f better">Влучніше: «${esc(l.better.text)}»${l.better.feedback ? ` — ${esc(l.better.feedback)}` : ''}</div>` : ''}</div>`;
+  }
+  function selfHtml(r, s) {
+    const v = selfReview(r, s);
+    if (!v.lostTotal && !v.gaps.length && !v.decisionWrong)
+      return `<div class="verdict self"><div class="your">✔ Якісно проведена співбесіда</div>Усі CJF перевірені доказом і контрадоказом, цінності охоплені, жодного втраченого бала. Спробуйте режим «Іспит» або інший сценарій.</div>`;
+    return `<div class="verdict self">
+        <div class="your">${v.lostTotal ? `Чому не 100%: втрачено ${v.lostTotal} ${plural(v.lostTotal, 'бал', 'бали', 'балів')}` : 'Бали — 100%, але є що доперевірити'}</div>
+        <ul>
+          ${v.errors.length ? `<li>Помилок: <b>${v.errors.length}</b> — не звернули увагу на сигнал, збили розмову або поспішили з висновком.</li>` : ''}
+          ${v.weak.length ? `<li>Невлучних або слабких питань: <b>${v.weak.length}</b> — питання було, але не найсильніше.</li>` : ''}
+          ${v.gaps.length ? `<li>Лишилося неперевіреним: <b>${v.gaps.length}</b>.</li>` : ''}
+          ${v.decisionWrong ? `<li>Рішення щодо кандидата не збіглося з фактами.</li>` : ''}
+        </ul></div>
+      ${v.errors.length ? `<div class="sub-title">Помилки</div>${v.errors.map((l) => reviewItem(l, v.st)).join('')}` : ''}
+      ${v.weak.length ? `<div class="sub-title">Невлучні або слабкі питання</div>${v.weak.map((l) => reviewItem(l, v.st)).join('')}` : ''}
+      ${v.gaps.length ? `<div class="sub-title">Що лишилося неперевіреним</div><div class="verdict self"><ul>${v.gaps.map((g) => `<li>${esc(g)}</li>`).join('')}</ul></div>` : ''}
+      <div class="sub-title">Питання до себе</div>
+      <div class="verdict self"><ul>
+        <li>Який сигнал кандидата я пропустив і чому?</li>
+        <li>Де я прийняв загальну відповідь чи «ми» замість конкретного прикладу?</li>
+        <li>Що я спитаю інакше на наступній реальній співбесіді?</li>
+      </ul></div>`;
   }
   function logItem(l) {
     return `<div class="log-item ${tone(l.points)}"><span class="p">${signed(l.points)}</span>
@@ -412,9 +450,12 @@
       `CJF перевірено за STAR: ${r.coveredCount} з ${r.total}`,
       ...reqs.map((q) => `${isProven(r.evidence, q.id) ? '✔' : anyOf(r.evidence, q.id) ? '◐' : '✘'} ${q.title} ` + KINDS.map((kd) => { const h = starOf(r.evidence, kd.k, q.id); return `${kd.t.toLowerCase()} [${STAR.map((x) => (h.has(x.k) ? x.k : '·')).join('')}]`; }).join(' ')),
       s.verdict ? `Рішення: ${r.decisionText || '—'} ${r.decisionOk ? '✔' : '✘'}` : '',
-      '', 'Нотатка для DM:',
-      ...dmNote(r, s).lines.flatMap((l) => [l.h, ...l.items.map((i) => '  • ' + i)]),
-      ...(dmNote(r, s).gaps.length ? ['Не перевірено / ризики:', ...dmNote(r, s).gaps.map((g) => '  • ' + g)] : []),
+      ...(() => { const v = selfReview(r, s); return [
+        '', `Самоаналіз: втрачено ${v.lostTotal} б.`,
+        ...v.errors.map((l) => `  ✘ ${l.text}${l.better ? ` → влучніше: ${l.better.text}` : ''}`),
+        ...v.weak.map((l) => `  ◐ ${l.text}${l.better ? ` → влучніше: ${l.better.text}` : ''}`),
+        ...(v.gaps.length ? ['Не перевірено:', ...v.gaps.map((g) => '  • ' + g)] : []),
+      ]; })(),
     ].filter(Boolean).join('\n');
     try {
       if (navigator.share) { await navigator.share({ text }); return; }

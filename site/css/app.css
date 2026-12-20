@@ -202,5 +202,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .bank ul { margin: 0; padding-left: 18px; }
 .bank li { font-size: 15px; margin-bottom: 6px; }
 .bank p { font-size: 14px; color: var(--muted); margin: 0 0 6px; }
-.dm-note ul { margin: 4px 0 8px; padding-left: 18px; }
-.dm-note li { font-size: 14px; margin-bottom: 4px; }
+.self ul { margin: 4px 0 8px; padding-left: 18px; }
+.self li { font-size: 14px; margin-bottom: 4px; }
+
+.sub-title { font-weight: 700; margin: 14px 4px 6px; font-size: 15px; }
+.log-item .better { color: var(--good); }
