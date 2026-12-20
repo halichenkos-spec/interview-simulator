@@ -115,19 +115,19 @@
           ${positions.map((p) => `<button class="chip ${filter === p ? 'on' : ''}" data-filter="${esc(p)}">${esc(p)}</button>`).join('')}
         </div>` : ''}
         ${list.length ? LEVELS.map((lv) => { const grp = list.filter((s) => (s.difficulty || 2) === lv.n); return grp.length ? `
-        <div class="section-title">${lv.t} (${grp.length})</div>
-        <p class="muted lvl-d">${lv.d}</p>
+        <div class="lvl-group lvl-${lv.n}" aria-label="${esc(lv.t)}">
         ${grp.map((s) => {
           const best = bestFor(s.id);
-          return `<button class="card" data-go="#/s/${encodeURIComponent(s.id)}">
+          return `<button class="card lvl-${lv.n}" data-go="#/s/${encodeURIComponent(s.id)}">
             ${avatarHtml(s)}
             <div class="body">
               <div class="t">${esc(s.candidate.name)}${s.candidate.age ? ', ' + esc(s.candidate.age) : ''}</div>
-              <div class="m">${esc(s.position)} · ~${esc(s.duration || 7)} хв</div>
+              <div class="m">${positions.length > 1 && filter === 'all' ? esc(s.position) + ' · ' : ''}~${esc(s.duration || 7)} хв</div>
             </div>
             ${best != null ? `<span class="badge ${best >= 80 ? 'good' : ''}">${best}%</span>` : ''}
           </button>`;
-        }).join('')}` : ''; }).join('') : '<div class="empty">Сценаріїв поки немає</div>'}
+        }).join('')}
+        </div>` : ''; }).join('') : '<div class="empty">Сценаріїв поки немає</div>'}
         ${DATA.bank ? `<button class="secondary" data-go="#/bank">📋 Банк питань</button>` : ''}
         ${results.length ? `<button class="secondary" data-go="#/history">Мої результати (${results.length})</button>` : ''}
       </main>`;

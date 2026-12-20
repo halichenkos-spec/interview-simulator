@@ -211,3 +211,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .avatar.photo { padding: 0; overflow: hidden; }
 .avatar.photo img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
 .profile .avatar.photo { width: 88px; height: 88px; }
+
+/* ---------- рівні складності на головній: лише колір ---------- */
+.lvl-group { margin-bottom: 22px; }
+.lvl-group .card { margin-bottom: 8px; }
+.card.lvl-1 { background: #e6f5ec; border-color: #bfe3cd; }
+.card.lvl-2 { background: #fff5d6; border-color: #f3dd94; }
+.card.lvl-3 { background: #fde8e6; border-color: #f4c2bd; }
+.card.lvl-1 .avatar { box-shadow: 0 0 0 3px #2e9d5f; }
+.card.lvl-2 .avatar { box-shadow: 0 0 0 3px #e0a800; }
+.card.lvl-3 .avatar { box-shadow: 0 0 0 3px #d64535; }
+.card.lvl-1:active { border-color: #2e9d5f; }
+.card.lvl-2:active { border-color: #e0a800; }
+.card.lvl-3:active { border-color: #d64535; }
