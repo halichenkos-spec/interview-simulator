@@ -111,7 +111,7 @@
         <button class="icon-btn" data-go="#/about" aria-label="Як це працює">?</button>
       </header>
       <main class="scroll">
-        <div class="hero"><p>Як знайти продавця-консультанта з потенціалом. Оберіть кандидата, проведіть співбесіду і перевірте кожну CJF доказом і контрадоказом за STAR. У кінці — розбір ваших помилок.</p></div>
+        <p class="hero-line">Оберіть кандидата і почніть співбесіду</p>
         ${positions.length > 1 ? `<div class="filters">
           <button class="chip ${filter === 'all' ? 'on' : ''}" data-filter="all">Усі</button>
           ${positions.map((p) => `<button class="chip ${filter === p ? 'on' : ''}" data-filter="${esc(p)}">${esc(p)}</button>`).join('')}

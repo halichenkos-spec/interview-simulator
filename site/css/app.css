@@ -255,3 +255,4 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .splash *, .top .logo .d { animation: none !important; }
 }
+.hero-line { margin: 2px 4px 14px; font-size: 15px; color: var(--muted); }
