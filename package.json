@@ -1,0 +1,15 @@
+{
+  "name": "jysk-interview-sim",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Симулятор співбесід для керуючих магазинів",
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "check": "node tools/build.mjs --check",
+    "serve": "npm run build && npx --yes http-server site -p 8080 -c-1"
+  },
+  "dependencies": {
+    "js-yaml": "^4.1.0"
+  }
+}
