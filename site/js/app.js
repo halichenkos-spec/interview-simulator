@@ -45,6 +45,13 @@
     { n: 2, t: 'Середні кандидати', d: 'Відповідають загально, з «ми» або «я б». Факти треба витягувати уточненнями.' },
     { n: 3, t: 'Складні кандидати', d: 'Викручуються, відповідають двозначно, переводять розмову на інше, хвалять себе. Повертайте до питання і дотискайте STAR.' },
   ];
+  // фото кандидата (candidate.photo), якщо є; інакше — емодзі
+  const avatarHtml = (s, style = '') => {
+    const c = s.candidate || {};
+    return `<div class="avatar${c.photo ? ' photo' : ''}"${style ? ` style="${style}"` : ''}>${c.photo
+      ? `<img src="${esc(c.photo)}" alt="${esc(c.name || '')}" loading="lazy" onerror="this.parentNode.classList.remove('photo');this.replaceWith(document.createTextNode('${esc(c.avatar || '🙂')}'))">`
+      : esc(c.avatar || '🙂')}</div>`;
+  };
   const levelOf = (s) => LEVELS.find((l) => l.n === (s.difficulty || 2)) || LEVELS[1];
   const FAST = /[?&]fast\b/.test(location.search); // для автотестів: без затримок
   const sleep = (ms) => new Promise((r) => timers.push(setTimeout(r, FAST ? 0 : ms)));
@@ -113,7 +120,7 @@
         ${grp.map((s) => {
           const best = bestFor(s.id);
           return `<button class="card" data-go="#/s/${encodeURIComponent(s.id)}">
-            <div class="avatar">${esc(s.candidate.avatar || '🙂')}</div>
+            ${avatarHtml(s)}
             <div class="body">
               <div class="t">${esc(s.candidate.name)}${s.candidate.age ? ', ' + esc(s.candidate.age) : ''}</div>
               <div class="m">${esc(s.position)} · ~${esc(s.duration || 7)} хв</div>
@@ -137,7 +144,7 @@
       <main class="scroll">
         <div class="profile">
           <div class="head">
-            <div class="avatar">${esc(s.candidate.avatar || '🙂')}</div>
+            ${avatarHtml(s)}
             <div><h2>${esc(s.candidate.name)}${s.candidate.age ? ', ' + esc(s.candidate.age) : ''}</h2>
             <div class="pos">Кандидат на посаду: ${esc(s.position)}</div>
             <div class="pos">${esc(levelOf(s).t)}: ${esc(levelOf(s).d)}</div></div>
@@ -185,7 +192,7 @@
     app.innerHTML = `
       <header class="top">
         <button class="icon-btn" id="quit" aria-label="Завершити">✕</button>
-        <div class="avatar" style="width:38px;height:38px;font-size:22px">${esc(s.candidate.avatar || '🙂')}</div>
+        ${avatarHtml(s, 'width:38px;height:38px;font-size:22px')}
         <h1>${esc(s.candidate.name)}<span class="sub" id="status">кандидат</span></h1>
         ${g.mode === 'train' ? `<span class="score-pill" id="score">${g.score}</span>` : ''}
       </header>

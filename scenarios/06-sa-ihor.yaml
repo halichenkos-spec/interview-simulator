@@ -10,6 +10,7 @@ duration: 14
 candidate:
   name: Ігор
   age: 46
+  photo: img/candidates/ihor.jpg
   avatar: "👨‍🦳"
   summary: >-
     18 років водій-експедитор на хлібозаводі (доставка по магазинах міста), звільнився 2 місяці тому.

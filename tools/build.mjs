@@ -175,6 +175,10 @@ for (const f of files) {
   }
   if (!data || typeof data !== 'object') { err(f, 'файл порожній'); continue; }
   addProbes(data);
+  if (data?.candidate?.photo && !fs.existsSync(path.join(ROOT, 'site', data.candidate.photo))) {
+    console.log(`⚠️  ${f}: фото ${data.candidate.photo} не знайдено — показуватиметься емодзі`);
+    delete data.candidate.photo;
+  }
   if (validate(f, data) && errors === before) {
     if (seen.has(data.id)) { err(f, `id «${data.id}» вже використано в іншому файлі`); continue; }
     seen.add(data.id);
