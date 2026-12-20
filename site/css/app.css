@@ -174,3 +174,22 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .about p, .about li { font-size: 15px; }
 .about { background: var(--card); border-radius: var(--radius); padding: 4px 16px 8px; }
+
+/* ---------- STAR і системні повідомлення ---------- */
+.chat .note {
+  align-self: center; max-width: 92%; background: #f3eedf; color: #5b4a1d; font-size: 13.5px;
+  padding: 8px 12px; border-radius: 12px; text-align: center; animation: pop .18s ease-out;
+}
+.stages div { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cov.part .ico { color: #c98a00; }
+.cov-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.star { display: inline-flex; gap: 3px; flex-shrink: 0; }
+.star i, .star-legend i {
+  font-style: normal; font-weight: 800; font-size: 12px; width: 22px; height: 22px; border-radius: 6px;
+  display: grid; place-items: center; background: #eceff3; color: #a0a9b5;
+}
+.star i.on { background: var(--good); color: #fff; }
+.star-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.star-legend span { display: flex; gap: 6px; align-items: center; }
+.star-legend i { background: var(--brand); color: #fff; }
+.muted { color: var(--muted); font-size: 13.5px; }

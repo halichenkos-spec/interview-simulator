@@ -3,17 +3,24 @@
 (function () {
   'use strict';
 
+  // Етапи — за Agenda співбесіди JYSK
   const STAGES = [
-    { id: 'intro', short: 'Початок', long: 'Знайомство' },
-    { id: 'past', short: 'Минуле', long: 'Минуле: досвід кандидата' },
-    { id: 'present', short: 'Теперішнє', long: 'Теперішнє: чим живе зараз' },
-    { id: 'future', short: 'Майбутнє', long: 'Майбутнє: плани і мотивація' },
-    { id: 'close', short: 'Фінал', long: 'Завершення розмови' },
+    { id: 'prep', short: 'Резюме', long: 'Підготовка: скринінг резюме і Gap Analysis' },
+    { id: 'intro', short: 'Вступ', long: 'Вступ: атмосфера, адженда, коротко про JYSK' },
+    { id: 'career', short: 'Шлях', long: 'Кар\'єрний шлях: досвід і причини переходів' },
+    { id: 'cjf', short: 'STAR', long: 'Оцінка критичних вимог (CJF) за STAR' },
+    { id: 'potential', short: 'Ріст', long: 'Потенціал і розвиток у JYSK' },
+    { id: 'personal', short: 'Питання', long: 'Особисте і запитання кандидата' },
+    { id: 'close', short: 'Фінал', long: 'Завершення: наступні кроки і терміни' },
+    { id: 'after', short: 'Після', long: 'Після співбесіди: оцінка і зворотний зв\'язок' },
+  ];
+  const STAR = [
+    { k: 'S', t: 'Ситуація' }, { k: 'T', t: 'Завдання' }, { k: 'A', t: 'Дії самого кандидата' }, { k: 'R', t: 'Результат у цифрах і висновки' },
   ];
   const DECISIONS = {
     invite: 'Запросити на наступний етап',
     reject: 'Відмовити',
-    more_info: 'Потрібна додаткова співбесіда',
+    more_info: 'Зібрати більше фактів',
   };
   const LS_RESULTS = 'jis.results.v1';
   const LS_MODE = 'jis.mode';
@@ -83,7 +90,7 @@
         <button class="icon-btn" data-go="#/about" aria-label="Як це працює">?</button>
       </header>
       <main class="scroll">
-        <div class="hero"><p>Проведіть співбесіду з віртуальним кандидатом. На кожному кроці оберіть одне з трьох питань. Дотискайте до конкретних прикладів, слухайте кандидата і тримайте структуру: минуле → теперішнє → майбутнє.</p></div>
+        <div class="hero"><p>Проведіть співбесіду з віртуальним кандидатом за стандартом JYSK. На кожному кроці оберіть одне з трьох питань. Доведіть кожну критичну вимогу (CJF) за STAR — ситуація, завдання, дії, результат — і прийміть рішення на основі фактів.</p></div>
         ${positions.length > 1 ? `<div class="filters">
           <button class="chip ${filter === 'all' ? 'on' : ''}" data-filter="all">Усі</button>
           ${positions.map((p) => `<button class="chip ${filter === p ? 'on' : ''}" data-filter="${esc(p)}">${esc(p)}</button>`).join('')}
@@ -122,8 +129,10 @@
           ${s.candidate.summary ? `<p><b>Резюме:</b> ${esc(s.candidate.summary)}</p>` : ''}
           ${s.brief ? `<p>${esc(s.brief)}</p>` : ''}
         </div>
-        <div class="section-title">Критичні вимоги — перевірте кожну</div>
-        <ul class="req-list">${arr(s.requirements).map((r) => `<li><span>☐</span><span>${esc(r.title)}</span></li>`).join('')}</ul>
+        ${s.prep ? `<div class="section-title">Ваша роль на співбесіді</div><div class="profile"><p style="margin:0">${esc(s.prep)}</p></div>` : ''}
+        <div class="section-title">Критичні вимоги (CJF) — доведіть кожну за STAR</div>
+        <ul class="req-list">${arr(s.requirements).map((r) => `<li><span>☐</span><span><b>${esc(r.title)}</b>${r.description ? `<br><span class="muted">${esc(r.description)}</span>` : ''}</span></li>`).join('')}</ul>
+        <div class="star-legend">${STAR.map((x) => `<span><i>${x.k}</i>${x.t}</span>`).join('')}</div>
         <div class="section-title">Режим</div>
         <div class="mode">
           <button data-mode="train" class="${mode === 'train' ? 'on' : ''}"><b>Тренування</b><span>Підказка і бали після кожного питання</span></button>
@@ -138,13 +147,19 @@
     const s = byId(id);
     game = {
       s, mode: localStorage.getItem(LS_MODE) || 'train',
-      stepId: s.start, score: 0, log: [], covered: {}, stagesSeen: new Set(),
+      stepId: s.start, score: 0, log: [], evidence: {}, evidenceBy: {}, decision: null, stagesSeen: new Set(),
       transcript: [], waiting: false, finished: false, startedAt: Date.now(),
     };
     go('#/play');
   }
 
   function stageIndex(id) { return STAGES.findIndex((x) => x.id === id); }
+  function scenarioStages(s) {
+    const used = new Set(Object.values(s.steps).map((st) => st.stage));
+    return STAGES.filter((x) => used.has(x.id));
+  }
+  const starOf = (ev, id) => new Set(ev[id] || []);
+  const isProven = (ev, id) => STAR.every((x) => starOf(ev, id).has(x.k));
 
   function renderChat() {
     const g = game; const s = g.s;
@@ -165,14 +180,15 @@
     const chat = document.getElementById('chat');
     g.transcript.forEach((m) => chat.appendChild(m.cloneNode(true)));
     updateStages();
-    if (g.finished) return showDecisionOrFinish();
+    if (g.finished) return showFinish();
     if (!g.waiting) enterStep(g.stepId, g.transcript.length > 0);
   }
 
   function updateStages() {
     const el = document.getElementById('stages'); if (!el) return;
-    const cur = stageIndex(game.s.steps[game.stepId]?.stage);
-    el.innerHTML = STAGES.map((st, i) => `<div class="${i < cur ? 'done' : i === cur ? 'cur' : ''}">${st.short}</div>`).join('');
+    const list = scenarioStages(game.s);
+    const cur = list.findIndex((x) => x.id === game.s.steps[game.stepId]?.stage);
+    el.innerHTML = list.map((st, i) => `<div class="${game.finished || i < cur ? 'done' : i === cur ? 'cur' : ''}">${st.short}</div>`).join('');
   }
 
   function addNode(cls, html) {
@@ -207,6 +223,7 @@
         const info = STAGES[stageIndex(st.stage)];
         if (info) addNode('divider', esc(info.long));
       }
+      if (st.note) arr(st.note).forEach((n) => addNode('note', esc(n)));
       if (st.say) { g.waiting = true; await candidateSays(st.say); g.waiting = false; }
     }
     if (game !== g) return;
@@ -224,52 +241,54 @@
     document.getElementById('choices').innerHTML = '';
     addNode('msg me', esc(o.text));
     g.score += o.points;
-    const newly = arr(o.covers).filter((c) => !g.covered[c]);
-    newly.forEach((c) => { g.covered[c] = o.text; });
-    g.log.push({ stage: st.stage, text: o.text, points: o.points, feedback: o.feedback || '', covers: newly });
+    if (o.decision) g.decision = { key: o.decision, text: o.text };
+    const gained = [];
+    for (const [rid, letters] of Object.entries(o.evidence || {})) {
+      const have = (g.evidence[rid] ||= []);
+      const fresh = letters.filter((l) => !have.includes(l));
+      if (!fresh.length) continue;
+      have.push(...fresh);
+      (g.evidenceBy[rid] ||= []).push({ letters: fresh, text: o.text });
+      const title = arr(g.s.requirements).find((r) => r.id === rid)?.title || rid;
+      gained.push(`${title}: +${fresh.join(', +')}${isProven(g.evidence, rid) ? ' — перевірено ✔' : ''}`);
+    }
+    g.log.push({ stage: st.stage, text: o.text, points: o.points, feedback: o.feedback || '' });
     if (g.mode === 'train') {
       const sc = document.getElementById('score'); if (sc) sc.textContent = g.score;
-      const covTitles = newly.map((c) => arr(g.s.requirements).find((r) => r.id === c)?.title).filter(Boolean);
       addNode('fb ' + tone(o.points),
-        `<b>${signed(o.points)}</b>${esc(o.feedback || '')}${covTitles.length ? `<br>✓ Покрито: ${esc(covTitles.join(', '))}` : ''}`);
+        `<b>${signed(o.points)}</b>${esc(o.feedback || '')}${gained.length ? `<br>STAR · ${esc(gained.join('; '))}` : ''}`);
     }
     await sleep(350);
-    await candidateSays(o.reply);
+    if (o.reply) await candidateSays(o.reply);
+    if (o.note) { await sleep(200); arr(o.note).forEach((n) => addNode('note', esc(n))); }
     if (game !== g) return;
     g.waiting = false;
-    if (o.next === 'end') { g.finished = true; g.stepId = 'end'; return showDecisionOrFinish(); }
+    if (o.next === 'end') { g.finished = true; g.stepId = 'end'; updateStages(); return showFinish(); }
     enterStep(o.next);
   }
 
-  function showDecisionOrFinish() {
-    const g = game;
-    const st = document.getElementById('stages');
-    if (st) st.innerHTML = STAGES.map((x) => `<div class="done">${x.short}</div>`).join('');
+  function showFinish() {
     const box = document.getElementById('choices'); if (!box) return;
-    if (!g.s.decision) { box.innerHTML = `<button class="primary" style="margin:0" id="fin">Переглянути підсумок</button>`; document.getElementById('fin').onclick = () => finish(null); return; }
-    box.innerHTML = `<div class="hint">Співбесіду завершено. Ваше рішення щодо кандидата?</div>` +
-      Object.entries(DECISIONS).map(([k, v]) => `<button class="choice" data-decision="${k}">${esc(v)}</button>`).join('');
+    box.innerHTML = `<button class="primary" style="margin:0" id="fin">Переглянути підсумок</button>`;
+    document.getElementById('fin').onclick = () => finish();
   }
 
-  function finish(decision) {
+  function finish() {
     const g = game; const s = g.s;
-    let decisionPoints = 0;
-    if (s.decision && decision) {
-      decisionPoints = decision === s.decision.correct ? (s.decision.points ?? 2) : 0;
-      g.score += decisionPoints;
-    }
+    const decision = g.decision?.key || null;
     const reqs = arr(s.requirements);
-    const coveredCount = reqs.filter((r) => g.covered[r.id]).length;
+    const coveredCount = reqs.filter((r) => isProven(g.evidence, r.id)).length;
     const stageScores = {};
     g.log.forEach((l) => { stageScores[l.stage] = (stageScores[l.stage] || 0) + l.points; });
     const result = {
       id: s.id, title: s.title, date: new Date().toISOString(), mode: g.mode,
       score: g.score, max: s.maxScore, pct: pct(g.score, s.maxScore),
-      covered: g.covered, coveredCount, total: reqs.length, stageScores,
-      decision, decisionOk: s.decision ? decision === s.decision.correct : null, log: g.log,
+      evidence: g.evidence, evidenceBy: g.evidenceBy, coveredCount, total: reqs.length, stageScores,
+      decision, decisionText: g.decision?.text || null,
+      decisionOk: s.verdict ? decision === s.verdict.correct : null, log: g.log,
       minutes: Math.max(1, Math.round((Date.now() - g.startedAt) / 60000)),
     };
-    saveResult({ ...result, log: undefined });
+    saveResult({ ...result, log: undefined, evidenceBy: undefined });
     lastResult = result;
     game = null;
     go('#/result');
@@ -295,22 +314,33 @@
             <div class="val">${r.pct}%</div>
           </div>
           <div class="label">${rating(r.pct)}</div>
-          <div class="pts">${r.score} з ${r.max} балів · вимог покрито ${r.coveredCount} з ${r.total}</div>
+          <div class="pts">${r.score} з ${r.max} балів · CJF перевірено за STAR: ${r.coveredCount} з ${r.total}</div>
         </div>
 
-        <div class="section-title">Бали за етапами</div>
-        <div class="stage-sum">${STAGES.map((st) => `<div><b>${r.stageScores[st.id] != null ? signed(r.stageScores[st.id]) : '—'}</b>${st.short}</div>`).join('')}</div>
+        <div class="section-title">Критичні вимоги (CJF) — докази за STAR</div>
+        ${reqs.map((q) => {
+          const have = starOf(r.evidence, q.id);
+          const ok = isProven(r.evidence, q.id);
+          const cls = ok ? 'ok' : have.size ? 'part' : 'miss';
+          const status = ok ? 'перевірено повністю' : have.size ? 'перевірено частково' : 'не перевірено';
+          const by = (r.evidenceBy[q.id] || []).map((e) => `${e.letters.join('')}: «${esc(e.text)}»`).join('<br>');
+          return `<div class="cov ${cls}"><div class="row"><span class="ico">${ok ? '✔' : have.size ? '◐' : '✘'}</span><div style="flex:1">
+            <div class="cov-head"><b>${esc(q.title)}</b><span class="star">${STAR.map((x) => `<i class="${have.has(x.k) ? 'on' : ''}" title="${x.t}">${x.k}</i>`).join('')}</span></div>
+            <div class="note"><b>${status}</b>${!ok && have.size ? ` · бракує: ${STAR.filter((x) => !have.has(x.k)).map((x) => x.t.toLowerCase()).join(', ')}` : ''}</div>
+            ${by ? `<div class="note">${by}</div>` : ''}
+            ${!ok && q.hint ? `<div class="note">Як дотиснути: ${esc(q.hint)}</div>` : ''}
+          </div></div></div>`;
+        }).join('')}
 
-        <div class="section-title">Критичні вимоги</div>
-        ${reqs.map((q) => r.covered[q.id]
-          ? `<div class="cov ok"><div class="row"><span class="ico">✔</span><div><b>${esc(q.title)}</b><div class="note">Перевірено питанням: «${esc(r.covered[q.id])}»</div></div></div></div>`
-          : `<div class="cov miss"><div class="row"><span class="ico">✘</span><div><b>${esc(q.title)}</b> — пропущено${q.hint ? `<div class="note">Як перевірити: ${esc(q.hint)}</div>` : ''}</div></div></div>`).join('')}
-
-        ${s.decision ? `<div class="section-title">Рішення щодо кандидата</div>
+        ${s.verdict ? `<div class="section-title">Рішення щодо кандидата</div>
         <div class="verdict">
-          <div class="your">${r.decisionOk ? '✔' : '✘'} Ваше рішення: ${esc(DECISIONS[r.decision] || '—')}${r.decisionOk ? '' : ` · Правильно: ${esc(DECISIONS[s.decision.correct])}`}</div>
-          ${esc(s.decision.explanation || '')}
+          <div class="your">${r.decisionOk ? '✔' : '✘'} Ваше рішення: ${esc(r.decisionText || 'не прийнято')}</div>
+          ${r.decisionOk ? '' : `<div class="your">Правильно: ${esc(DECISIONS[s.verdict.correct])}</div>`}
+          ${esc(s.verdict.explanation || '')}
         </div>` : ''}
+
+        <div class="section-title">Бали за етапами</div>
+        <div class="stage-sum">${scenarioStages(s).map((st) => `<div><b>${r.stageScores[st.id] != null ? signed(r.stageScores[st.id]) : '—'}</b>${st.short}</div>`).join('')}</div>
 
         ${mistakes.length ? `<div class="section-title">Над чим попрацювати (${mistakes.length})</div>
         ${mistakes.map(logItem).join('')}` : ''}
@@ -334,9 +364,9 @@
     const text = [
       `Тренажер співбесід: ${s.title}`,
       `Результат: ${r.pct}% (${r.score} з ${r.max}), режим: ${r.mode === 'exam' ? 'іспит' : 'тренування'}`,
-      `Вимоги: ${r.coveredCount} з ${r.total}`,
-      ...reqs.map((q) => `${r.covered[q.id] ? '✔' : '✘'} ${q.title}`),
-      s.decision ? `Рішення: ${DECISIONS[r.decision] || '—'} ${r.decisionOk ? '✔' : '✘'}` : '',
+      `CJF перевірено за STAR: ${r.coveredCount} з ${r.total}`,
+      ...reqs.map((q) => { const h = starOf(r.evidence, q.id); return `${isProven(r.evidence, q.id) ? '✔' : h.size ? '◐' : '✘'} ${q.title} [${STAR.map((x) => (h.has(x.k) ? x.k : '·')).join('')}]`; }),
+      s.verdict ? `Рішення: ${r.decisionText || '—'} ${r.decisionOk ? '✔' : '✘'}` : '',
     ].filter(Boolean).join('\n');
     try {
       if (navigator.share) { await navigator.share({ text }); return; }
@@ -354,7 +384,7 @@
       </header>
       <main class="scroll">
         ${rs.length ? rs.map((r) => `<div class="card"><div class="body"><div class="t">${esc(r.title)}</div>
-          <div class="m">${fmtDate(r.date)} · ${r.mode === 'exam' ? 'іспит' : 'тренування'} · вимоги ${r.coveredCount}/${r.total}${r.decisionOk == null ? '' : r.decisionOk ? ' · рішення ✔' : ' · рішення ✘'}</div></div>
+          <div class="m">${fmtDate(r.date)} · ${r.mode === 'exam' ? 'іспит' : 'тренування'} · CJF ${r.coveredCount}/${r.total}${r.decisionOk == null ? '' : r.decisionOk ? ' · рішення ✔' : ' · рішення ✘'}</div></div>
           <span class="badge ${r.pct >= 80 ? 'good' : ''}">${r.pct}%</span></div>`).join('')
         : '<div class="empty">Ще немає пройдених співбесід</div>'}
         ${rs.length ? '<button class="secondary" id="clear">Очистити історію</button>' : ''}
@@ -371,13 +401,13 @@
         <h1>Як це працює</h1>
       </header>
       <main class="scroll"><div class="about">
-        <p><b>Структура співбесіди:</b> знайомство → минуле (досвід) → теперішнє → майбутнє (плани, мотивація) → завершення.</p>
-        <p><b>Бали додаються</b>, коли ви:</p>
-        <ul><li>просите конкретний приклад з досвіду;</li><li>дотискаєте загальну відповідь до дій і результату;</li><li>чіпляєтеся за слово-сигнал кандидата;</li><li>чесно описуєте умови роботи.</li></ul>
-        <p><b>Бали знімаються</b>, коли ви:</p>
-        <ul><li>не дослухали і змінили тему;</li><li>перескочили етап структури;</li><li>ставите закриті або навідні питання («Ви ж відповідальний?»);</li><li>ставите недоречні особисті питання.</li></ul>
-        <p>Співбесіда в будь-якому разі йде далі — як у житті. Наприкінці ви бачите, які <b>критичні вимоги</b> перевірили, а які пропустили, і чому.</p>
-        <p><b>Режими:</b> «Тренування» показує підказку після кожного питання, «Іспит» — лише фінальний розбір.</p>
+        <p><b>Принцип:</b> рішення про кандидата — лише на основі фактів і конкретних доказів, а не інтуїції. Customer First: кандидат, навіть після відмови, залишається нашим клієнтом.</p>
+        <p><b>Етапи (Agenda):</b> підготовка (Gap Analysis резюме) → вступ і адженда → кар'єрний шлях і причини переходів → оцінка CJF за STAR → потенціал → особисте і питання кандидата → наступні кроки і терміни → оцінка і зворотний зв'язок.</p>
+        <p><b>STAR — доказ кожної критичної вимоги (CJF):</b></p>
+        <ul><li><b>S</b> — конкретна ситуація в минулому;</li><li><b>T</b> — завдання чи проблема;</li><li><b>A</b> — дії саме кандидата («я», а не «ми»);</li><li><b>R</b> — вимірюваний результат і висновки.</li></ul>
+        <p>CJF вважається <b>доведеною</b>, лише коли зібрано всі чотири елементи. Загальна відповідь чи «ми зробили» — не доказ: дотискайте.</p>
+        <p><b>Бали знімаються</b>, коли ви не дослухали, перескочили етап, ставите закриті чи навідні питання, приймаєте «ми» замість «я», погоджуєтесь на відповідь без цифр, ставите недоречні особисті питання або порушуєте правила процесу (HR з посади DSM, Grandfather, рекомендації, відмова телефоном). Співбесіда в будь-якому разі йде далі — як у житті.</p>
+        <p><b>Режими:</b> «Тренування» показує підказку і STAR після кожного питання, «Іспит» — лише фінальний розбір.</p>
         <p><b>Ярлик на телефоні:</b> Android (Chrome) — меню ⋮ → «Додати на головний екран». iPhone (Safari) — «Поділитися» → «На екран „Додому“».</p>
         <p style="color:var(--muted);font-size:13px">Результати зберігаються лише на вашому телефоні. Дані нікуди не надсилаються.${DATA.builtAt ? ' Оновлення сценаріїв: ' + esc(fmtDate(DATA.builtAt)) + '.' : ''}</p>
       </div></main>`;
@@ -395,7 +425,6 @@
     }
     if (b.dataset.start) return startGame(b.dataset.start);
     if (b.dataset.restart) return go('#/s/' + encodeURIComponent(b.dataset.restart));
-    if (b.dataset.decision) return finish(b.dataset.decision);
     if (b.dataset.i != null) return choose(Number(b.dataset.i));
   });
 

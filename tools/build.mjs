@@ -10,7 +10,8 @@ const SRC = path.join(ROOT, 'scenarios');
 const OUT = path.join(ROOT, 'site', 'data', 'scenarios.json');
 const CHECK_ONLY = process.argv.includes('--check');
 
-const STAGES = ['intro', 'past', 'present', 'future', 'close'];
+const STAGES = ['prep', 'intro', 'career', 'cjf', 'potential', 'personal', 'close', 'after'];
+const STAR = ['S', 'T', 'A', 'R'];
 const DECISIONS = ['invite', 'reject', 'more_info'];
 const END = 'end';
 
@@ -22,9 +23,10 @@ const warn = (file, msg) => { warnings++; console.warn(`⚠️  ${file}: ${msg}`
 const asArray = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]);
 
 function validate(file, s) {
+  const start = errors;
   const need = ['id', 'title', 'position', 'candidate', 'requirements', 'start', 'steps'];
   for (const k of need) if (s[k] == null) err(file, `немає обов'язкового поля «${k}»`);
-  if (errors) return false;
+  if (errors > start) return false;
 
   if (!/^[a-z0-9-]+$/.test(s.id)) err(file, `id «${s.id}» — лише латинські малі літери, цифри та дефіс`);
   if (!s.candidate.name) err(file, 'candidate.name — вкажіть ім\'я кандидата');
@@ -40,7 +42,8 @@ function validate(file, s) {
   const stepIds = Object.keys(steps);
   if (!steps[s.start]) err(file, `start: «${s.start}» — такого кроку немає в steps`);
 
-  const coverable = new Set();
+  const coverable = {}; // вимога → які літери STAR можна отримати
+  const decisionsUsed = new Set();
   for (const id of stepIds) {
     const st = steps[id];
     const where = `крок «${id}»`;
@@ -53,18 +56,33 @@ function validate(file, s) {
       const ow = `${where}, варіант ${i + 1}`;
       if (!o.text) err(file, `${ow}: немає тексту питання (text)`);
       if (typeof o.points !== 'number') err(file, `${ow}: points має бути числом (наприклад 2 або -1)`);
-      if (!o.reply) err(file, `${ow}: немає відповіді кандидата (reply)`);
+      if (!o.reply && !o.note && !['prep', 'after'].includes(st.stage)) err(file, `${ow}: потрібна відповідь кандидата (reply) або пояснення (note)`);
+      if (o.decision != null) {
+        if (!DECISIONS.includes(o.decision)) err(file, `${ow}: decision має бути одним із ${DECISIONS.join(', ')}`);
+        decisionsUsed.add(o.decision);
+      }
       if (!o.next) err(file, `${ow}: немає next (наступний крок або end)`);
       else if (o.next !== END && !steps[o.next]) err(file, `${ow}: next «${o.next}» — такого кроку немає`);
-      for (const c of asArray(o.covers)) {
-        if (!reqIds.has(c)) err(file, `${ow}: covers «${c}» — такої вимоги немає в requirements`);
-        coverable.add(c);
+      // evidence: { вимога: [S, T, A, R] } — які елементи STAR отримано цим питанням
+      const ev = { ...(o.evidence || {}) };
+      for (const c of asArray(o.covers)) ev[c] = STAR; // covers — скорочення: вся STAR одразу
+      o.evidence = {};
+      for (const [c, letters] of Object.entries(ev)) {
+        if (!reqIds.has(c)) { err(file, `${ow}: evidence «${c}» — такої вимоги немає в requirements`); continue; }
+        const ls = (Array.isArray(letters) ? letters : String(letters).split('')).map((x) => String(x).trim().toUpperCase()).filter(Boolean);
+        for (const l of ls) if (!STAR.includes(l)) err(file, `${ow}: evidence ${c}: «${l}» — дозволено лише S, T, A, R`);
+        o.evidence[c] = [...new Set(ls)];
+        (coverable[c] ||= new Set()); ls.forEach((l) => coverable[c].add(l));
       }
+      delete o.covers;
     });
   }
-  if (errors) return false;
+  if (errors > start) return false;
 
-  for (const r of reqIds) if (!coverable.has(r)) warn(file, `вимогу «${r}» неможливо покрити жодним варіантом`);
+  for (const r of reqIds) {
+    const miss = STAR.filter((l) => !coverable[r]?.has(l));
+    if (miss.length) warn(file, `вимогу «${r}» неможливо довести повністю: ніде не отримати ${miss.join(', ')}`);
+  }
 
   // Досяжність кроків, відсутність циклів, максимальний бал (найкращий шлях)
   const memo = new Map();
@@ -84,11 +102,12 @@ function validate(file, s) {
   const max = best(s.start);
   for (const id of stepIds) if (!reachable.has(id)) warn(file, `крок «${id}» недосяжний — до нього не веде жоден варіант`);
 
-  if (s.decision) {
-    if (!DECISIONS.includes(s.decision.correct)) err(file, `decision.correct має бути одним із ${DECISIONS.join(', ')}`);
+  if (s.verdict) {
+    if (!DECISIONS.includes(s.verdict.correct)) err(file, `verdict.correct має бути одним із ${DECISIONS.join(', ')}`);
+    else if (!decisionsUsed.has(s.verdict.correct)) warn(file, `жоден варіант не має decision: ${s.verdict.correct}`);
   }
-  s.maxScore = max + (s.decision ? (s.decision.points ?? 2) : 0);
-  return errors === 0;
+  s.maxScore = max;
+  return errors === start;
 }
 
 const files = fs.readdirSync(SRC).filter((f) => /\.ya?ml$/i.test(f) && !f.startsWith('_')).sort();
