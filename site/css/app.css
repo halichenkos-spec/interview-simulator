@@ -207,3 +207,4 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .sub-title { font-weight: 700; margin: 14px 4px 6px; font-size: 15px; }
 .log-item .better { color: var(--good); }
+.lvl-d { margin: -4px 4px 8px; font-size: 13px; }
