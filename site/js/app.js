@@ -5,17 +5,21 @@
 
   // Етапи — за Agenda співбесіди JYSK
   const STAGES = [
-    { id: 'prep', short: 'Резюме', long: 'Підготовка: скринінг резюме і Gap Analysis' },
-    { id: 'intro', short: 'Вступ', long: 'Вступ: атмосфера, адженда, коротко про JYSK' },
-    { id: 'career', short: 'Шлях', long: 'Кар\'єрний шлях: досвід і причини переходів' },
-    { id: 'cjf', short: 'STAR', long: 'Оцінка критичних вимог (CJF) за STAR' },
-    { id: 'potential', short: 'Ріст', long: 'Потенціал і розвиток у JYSK' },
-    { id: 'personal', short: 'Питання', long: 'Особисте і запитання кандидата' },
-    { id: 'close', short: 'Фінал', long: 'Завершення: наступні кроки і терміни' },
-    { id: 'after', short: 'Після', long: 'Після співбесіди: оцінка і зворотний зв\'язок' },
+    { id: 'prep', short: 'Резюме', long: 'Підготовка: скринінг резюме, Gap Analysis, питання під кандидата' },
+    { id: 'present', short: 'Зараз', long: 'Сьогодення: контакт, коротко про JYSK, чому кандидат у пошуку зараз' },
+    { id: 'past', short: 'Минуле', long: 'Минуле: кар\'єрний шлях за хронологією' },
+    { id: 'cjf', short: 'CJF', long: 'Минуле: CJF і цінності JYSK за STAR — доказ і контрадоказ' },
+    { id: 'future', short: 'Майбутнє', long: 'Майбутнє: очікування, амбіції, розвиток' },
+    { id: 'ending', short: 'Фінал', long: 'Особисте, питання кандидата і наступні кроки' },
+    { id: 'after', short: 'Після', long: 'Після співбесіди: розповідь керівнику про CJF і ризики' },
   ];
   const STAR = [
     { k: 'S', t: 'Ситуація' }, { k: 'T', t: 'Завдання' }, { k: 'A', t: 'Дії самого кандидата' }, { k: 'R', t: 'Результат у цифрах і висновки' },
+  ];
+  const VALUES = [
+    { id: 'trader', t: 'Торговець', d: 'клієнтоорієнтований, бережливий, надійний, цілеспрямований, професійний' },
+    { id: 'colleague', t: 'Колега', d: 'готовий допомогти, поважає колег, гнучкий, відкритий і чесний, позитивний' },
+    { id: 'spirit', t: 'Командний дух', d: 'відданий, лояльний, готовий співпрацювати, висловлює думку, представник JYSK' },
   ];
   const DECISIONS = {
     invite: 'Запросити на наступний етап',
@@ -36,7 +40,8 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const arr = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]);
   const byId = (id) => DATA.scenarios.find((s) => s.id === id);
-  const sleep = (ms) => new Promise((r) => timers.push(setTimeout(r, ms)));
+  const FAST = /[?&]fast\b/.test(location.search); // для автотестів: без затримок
+  const sleep = (ms) => new Promise((r) => timers.push(setTimeout(r, FAST ? 0 : ms)));
   const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const tone = (p) => (p > 0 ? 'good' : p < 0 ? 'bad' : 'neutral');
@@ -75,6 +80,7 @@
     if (h === 'result') return lastResult ? renderSummary(lastResult) : go('#/');
     if (h === 'history') return renderHistory();
     if (h === 'about') return renderAbout();
+    if (h === 'bank') return renderBank();
     if (game && !game.finished) game = null; // вийшли зі співбесіди кнопкою «назад»
     renderHome();
   }
@@ -90,7 +96,7 @@
         <button class="icon-btn" data-go="#/about" aria-label="Як це працює">?</button>
       </header>
       <main class="scroll">
-        <div class="hero"><p>Проведіть співбесіду з віртуальним кандидатом за стандартом JYSK. На кожному кроці оберіть одне з трьох питань. Доведіть кожну критичну вимогу (CJF) за STAR — ситуація, завдання, дії, результат — і прийміть рішення на основі фактів.</p></div>
+        <div class="hero"><p>Проведіть співбесіду з віртуальним кандидатом за стандартом JYSK. На кожному кроці оберіть одне з трьох питань. Перевірте кожну критичну вимогу (CJF) доказом і контрадоказом за STAR — ситуація, завдання, дії, результат — і прийміть рішення на основі фактів.</p></div>
         ${positions.length > 1 ? `<div class="filters">
           <button class="chip ${filter === 'all' ? 'on' : ''}" data-filter="all">Усі</button>
           ${positions.map((p) => `<button class="chip ${filter === p ? 'on' : ''}" data-filter="${esc(p)}">${esc(p)}</button>`).join('')}
@@ -107,6 +113,7 @@
             ${best != null ? `<span class="badge ${best >= 80 ? 'good' : ''}">${best}%</span>` : ''}
           </button>`;
         }).join('') : '<div class="empty">Сценаріїв поки немає</div>'}
+        ${DATA.bank ? `<button class="secondary" data-go="#/bank">📋 Банк питань</button>` : ''}
         ${results.length ? `<button class="secondary" data-go="#/history">Мої результати (${results.length})</button>` : ''}
       </main>`;
   }
@@ -130,7 +137,7 @@
           ${s.brief ? `<p>${esc(s.brief)}</p>` : ''}
         </div>
         ${s.prep ? `<div class="section-title">Ваша роль на співбесіді</div><div class="profile"><p style="margin:0">${esc(s.prep)}</p></div>` : ''}
-        <div class="section-title">Критичні вимоги (CJF) — доведіть кожну за STAR</div>
+        <div class="section-title">Критичні вимоги (CJF): для кожної — доказ і контрадоказ за STAR</div>
         <ul class="req-list">${arr(s.requirements).map((r) => `<li><span>☐</span><span><b>${esc(r.title)}</b>${r.description ? `<br><span class="muted">${esc(r.description)}</span>` : ''}</span></li>`).join('')}</ul>
         <div class="star-legend">${STAR.map((x) => `<span><i>${x.k}</i>${x.t}</span>`).join('')}</div>
         <div class="section-title">Режим</div>
@@ -147,7 +154,7 @@
     const s = byId(id);
     game = {
       s, mode: localStorage.getItem(LS_MODE) || 'train',
-      stepId: s.start, score: 0, log: [], evidence: {}, evidenceBy: {}, decision: null, stagesSeen: new Set(),
+      stepId: s.start, score: 0, log: [], evidence: { proof: {}, contra: {} }, evidenceBy: {}, values: {}, decision: null, stagesSeen: new Set(),
       transcript: [], waiting: false, finished: false, startedAt: Date.now(),
     };
     go('#/play');
@@ -158,8 +165,11 @@
     const used = new Set(Object.values(s.steps).map((st) => st.stage));
     return STAGES.filter((x) => used.has(x.id));
   }
-  const starOf = (ev, id) => new Set(ev[id] || []);
-  const isProven = (ev, id) => STAR.every((x) => starOf(ev, id).has(x.k));
+  const KINDS = [{ k: 'proof', t: 'Доказ', long: 'доказ успіху' }, { k: 'contra', t: 'Контра', long: 'контрадоказ (невдача і висновки)' }];
+  const starOf = (ev, kind, id) => new Set(((ev || {})[kind] || {})[id] || []);
+  const full = (ev, kind, id) => STAR.every((x) => starOf(ev, kind, id).has(x.k));
+  const isProven = (ev, id) => KINDS.every((x) => full(ev, x.k, id));
+  const anyOf = (ev, id) => KINDS.some((x) => starOf(ev, x.k, id).size);
 
   function renderChat() {
     const g = game; const s = g.s;
@@ -199,7 +209,7 @@
     return d;
   }
 
-  async function candidateSays(lines) {
+  async function candidateSays(lines, speaker) {
     for (const line of arr(lines)) {
       const chat = document.getElementById('chat'); if (!chat) return;
       const status = document.getElementById('status');
@@ -209,7 +219,7 @@
       await sleep(Math.min(1900, 450 + String(line).length * 14));
       t.remove();
       if (status) status.textContent = 'кандидат · ' + game.s.position;
-      addNode('msg cand', esc(line));
+      addNode('msg cand', (speaker ? `<span class="who">${esc(speaker)}</span>` : '') + esc(line));
       await sleep(250);
     }
   }
@@ -224,7 +234,7 @@
         if (info) addNode('divider', esc(info.long));
       }
       if (st.note) arr(st.note).forEach((n) => addNode('note', esc(n)));
-      if (st.say) { g.waiting = true; await candidateSays(st.say); g.waiting = false; }
+      if (st.say) { g.waiting = true; await candidateSays(st.say, st.speaker); g.waiting = false; }
     }
     if (game !== g) return;
     g.shuffled = g.shuffled && g.shuffled.id === id ? g.shuffled : { id, opts: shuffle(arr(st.options)) };
@@ -243,15 +253,16 @@
     g.score += o.points;
     if (o.decision) g.decision = { key: o.decision, text: o.text };
     const gained = [];
-    for (const [rid, letters] of Object.entries(o.evidence || {})) {
-      const have = (g.evidence[rid] ||= []);
+    for (const kind of KINDS) for (const [rid, letters] of Object.entries((kind.k === 'proof' ? o.evidence : o.contra) || {})) {
+      const have = (g.evidence[kind.k][rid] ||= []);
       const fresh = letters.filter((l) => !have.includes(l));
       if (!fresh.length) continue;
       have.push(...fresh);
-      (g.evidenceBy[rid] ||= []).push({ letters: fresh, text: o.text });
+      (g.evidenceBy[rid] ||= []).push({ kind: kind.t, letters: fresh, text: o.text, reply: arr(o.reply).join(' ') });
       const title = arr(g.s.requirements).find((r) => r.id === rid)?.title || rid;
-      gained.push(`${title}: +${fresh.join(', +')}${isProven(g.evidence, rid) ? ' — перевірено ✔' : ''}`);
+      gained.push(`${title} · ${kind.t.toLowerCase()}: +${fresh.join(', +')}${isProven(g.evidence, rid) ? ' — CJF перевірено ✔' : ''}`);
     }
+    for (const v of arr(o.values)) if (!g.values[v]) { g.values[v] = { text: o.text, reply: arr(o.reply).join(' ') }; const vt = VALUES.find((x) => x.id === v); if (vt) gained.push(`цінність «${vt.t}» перевірено`); }
     g.log.push({ stage: st.stage, text: o.text, points: o.points, feedback: o.feedback || '' });
     if (g.mode === 'train') {
       const sc = document.getElementById('score'); if (sc) sc.textContent = g.score;
@@ -259,7 +270,7 @@
         `<b>${signed(o.points)}</b>${esc(o.feedback || '')}${gained.length ? `<br>STAR · ${esc(gained.join('; '))}` : ''}`);
     }
     await sleep(350);
-    if (o.reply) await candidateSays(o.reply);
+    if (o.reply) await candidateSays(o.reply, st.speaker);
     if (o.note) { await sleep(200); arr(o.note).forEach((n) => addNode('note', esc(n))); }
     if (game !== g) return;
     g.waiting = false;
@@ -283,12 +294,12 @@
     const result = {
       id: s.id, title: s.title, date: new Date().toISOString(), mode: g.mode,
       score: g.score, max: s.maxScore, pct: pct(g.score, s.maxScore),
-      evidence: g.evidence, evidenceBy: g.evidenceBy, coveredCount, total: reqs.length, stageScores,
+      evidence: g.evidence, evidenceBy: g.evidenceBy, values: g.values, coveredCount, total: reqs.length, stageScores,
       decision, decisionText: g.decision?.text || null,
       decisionOk: s.verdict ? decision === s.verdict.correct : null, log: g.log,
       minutes: Math.max(1, Math.round((Date.now() - g.startedAt) / 60000)),
     };
-    saveResult({ ...result, log: undefined, evidenceBy: undefined });
+    saveResult({ ...result, log: undefined, evidenceBy: undefined, values: undefined });
     lastResult = result;
     game = null;
     go('#/result');
@@ -317,20 +328,35 @@
           <div class="pts">${r.score} з ${r.max} балів · CJF перевірено за STAR: ${r.coveredCount} з ${r.total}</div>
         </div>
 
-        <div class="section-title">Критичні вимоги (CJF) — докази за STAR</div>
+        <div class="section-title">Критичні вимоги (CJF): доказ і контрадоказ за STAR</div>
         ${reqs.map((q) => {
-          const have = starOf(r.evidence, q.id);
           const ok = isProven(r.evidence, q.id);
-          const cls = ok ? 'ok' : have.size ? 'part' : 'miss';
-          const status = ok ? 'перевірено повністю' : have.size ? 'перевірено частково' : 'не перевірено';
-          const by = (r.evidenceBy[q.id] || []).map((e) => `${e.letters.join('')}: «${esc(e.text)}»`).join('<br>');
-          return `<div class="cov ${cls}"><div class="row"><span class="ico">${ok ? '✔' : have.size ? '◐' : '✘'}</span><div style="flex:1">
-            <div class="cov-head"><b>${esc(q.title)}</b><span class="star">${STAR.map((x) => `<i class="${have.has(x.k) ? 'on' : ''}" title="${x.t}">${x.k}</i>`).join('')}</span></div>
-            <div class="note"><b>${status}</b>${!ok && have.size ? ` · бракує: ${STAR.filter((x) => !have.has(x.k)).map((x) => x.t.toLowerCase()).join(', ')}` : ''}</div>
+          const some = anyOf(r.evidence, q.id);
+          const cls = ok ? 'ok' : some ? 'part' : 'miss';
+          const status = ok ? 'перевірено: є доказ і контрадоказ' : some ? 'перевірено частково' : 'не перевірено';
+          const rows = KINDS.map((kd) => {
+            const have = starOf(r.evidence, kd.k, q.id);
+            const done = full(r.evidence, kd.k, q.id);
+            const miss = STAR.filter((x) => !have.has(x.k)).map((x) => x.k).join(', ');
+            return `<div class="star-row"><span class="kind">${kd.t}</span><span class="star">${STAR.map((x) => `<i class="${have.has(x.k) ? 'on' : ''}" title="${x.t}">${x.k}</i>`).join('')}</span>
+              <span class="muted">${done ? '✔' : have.size ? 'бракує ' + miss : 'немає'}</span></div>`;
+          }).join('');
+          const by = (r.evidenceBy[q.id] || []).map((e) => `${e.kind} ${e.letters.join('')}: «${esc(e.text)}»`).join('<br>');
+          const tips = [!full(r.evidence, 'proof', q.id) && q.hint ? 'Доказ: ' + esc(q.hint) : '', !full(r.evidence, 'contra', q.id) && q.contra_hint ? 'Контрадоказ: ' + esc(q.contra_hint) : ''].filter(Boolean).join('<br>');
+          return `<div class="cov ${cls}"><div class="row"><span class="ico">${ok ? '✔' : some ? '◐' : '✘'}</span><div style="flex:1">
+            <b>${esc(q.title)}</b>
+            <div class="note"><b>${status}</b></div>
+            ${rows}
             ${by ? `<div class="note">${by}</div>` : ''}
-            ${!ok && q.hint ? `<div class="note">Як дотиснути: ${esc(q.hint)}</div>` : ''}
+            ${tips ? `<div class="note">Як дотиснути:<br>${tips}</div>` : ''}
           </div></div></div>`;
         }).join('')}
+
+        <div class="section-title">Цінності JYSK</div>
+        ${VALUES.map((v) => { const got = (r.values || {})[v.id]; return `<div class="cov ${got ? 'ok' : 'miss'}"><div class="row"><span class="ico">${got ? '✔' : '✘'}</span><div><b>${v.t}</b> — ${got ? 'перевірено' : 'не перевірено'}<div class="note">${got ? `«${esc(got.text)}»` : esc(v.d)}</div></div></div></div>`; }).join('')}
+
+        <div class="section-title">Нотатка для розмови з DM</div>
+        <div class="verdict dm-note">${dmNoteHtml(r, s)}</div>
 
         ${s.verdict ? `<div class="section-title">Рішення щодо кандидата</div>
         <div class="verdict">
@@ -354,6 +380,25 @@
       </main>`;
     document.getElementById('share').onclick = () => shareResult(r, s);
   }
+  // Нотатка «що побачив / що насторожило» — з того, що кандидат реально відповів
+  function dmNote(r, s) {
+    const reqs = arr(s.requirements);
+    const lines = [];
+    for (const q of reqs) {
+      const st = isProven(r.evidence, q.id) ? '✔' : anyOf(r.evidence, q.id) ? '◐' : '✘';
+      lines.push({ h: `${st} ${q.title}`, items: (r.evidenceBy[q.id] || []).filter((e) => e.reply).map((e) => `${e.kind}: ${e.reply}`) });
+    }
+    const gaps = [];
+    for (const q of reqs) for (const kd of KINDS) if (!full(r.evidence, kd.k, q.id)) gaps.push(`${q.title} — ${kd.long}: ${starOf(r.evidence, kd.k, q.id).size ? 'неповний STAR' : 'немає'}`);
+    for (const v of VALUES) if (!(r.values || {})[v.id]) gaps.push(`Цінність «${v.t}» не перевірено`);
+    return { lines, gaps };
+  }
+  function dmNoteHtml(r, s) {
+    const n = dmNote(r, s);
+    return `<p class="muted" style="margin:0 0 8px">Що ви реально почули від кандидата. Ризики — те, що лишилося неперевіреним.</p>` +
+      n.lines.map((l) => `<div class="your">${esc(l.h)}</div>${l.items.length ? `<ul>${l.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '<p class="muted">Фактів не зібрано.</p>'}`).join('') +
+      (n.gaps.length ? `<div class="your" style="margin-top:8px">Не перевірено / ризики</div><ul>${n.gaps.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : '');
+  }
   function logItem(l) {
     return `<div class="log-item ${tone(l.points)}"><span class="p">${signed(l.points)}</span>
       <div class="q">${esc(l.text)}</div>${l.feedback ? `<div class="f">${esc(l.feedback)}</div>` : ''}</div>`;
@@ -365,8 +410,11 @@
       `Тренажер співбесід: ${s.title}`,
       `Результат: ${r.pct}% (${r.score} з ${r.max}), режим: ${r.mode === 'exam' ? 'іспит' : 'тренування'}`,
       `CJF перевірено за STAR: ${r.coveredCount} з ${r.total}`,
-      ...reqs.map((q) => { const h = starOf(r.evidence, q.id); return `${isProven(r.evidence, q.id) ? '✔' : h.size ? '◐' : '✘'} ${q.title} [${STAR.map((x) => (h.has(x.k) ? x.k : '·')).join('')}]`; }),
+      ...reqs.map((q) => `${isProven(r.evidence, q.id) ? '✔' : anyOf(r.evidence, q.id) ? '◐' : '✘'} ${q.title} ` + KINDS.map((kd) => { const h = starOf(r.evidence, kd.k, q.id); return `${kd.t.toLowerCase()} [${STAR.map((x) => (h.has(x.k) ? x.k : '·')).join('')}]`; }).join(' ')),
       s.verdict ? `Рішення: ${r.decisionText || '—'} ${r.decisionOk ? '✔' : '✘'}` : '',
+      '', 'Нотатка для DM:',
+      ...dmNote(r, s).lines.flatMap((l) => [l.h, ...l.items.map((i) => '  • ' + i)]),
+      ...(dmNote(r, s).gaps.length ? ['Не перевірено / ризики:', ...dmNote(r, s).gaps.map((g) => '  • ' + g)] : []),
     ].filter(Boolean).join('\n');
     try {
       if (navigator.share) { await navigator.share({ text }); return; }
@@ -393,6 +441,22 @@
     if (c) c.onclick = () => { if (confirm('Видалити всі результати з цього телефону?')) { localStorage.removeItem(LS_RESULTS); renderHistory(); } };
   }
 
+  // ---------- банк питань ----------
+  function renderBank() {
+    const b = DATA.bank; if (!b) return go('#/');
+    app.innerHTML = `
+      <header class="top">
+        <button class="icon-btn" data-go="#/" aria-label="Назад">←</button>
+        <h1>Банк питань<span class="sub">для підготовки до реальної співбесіди</span></h1>
+      </header>
+      <main class="scroll bank">
+        ${b.intro ? `<div class="hero"><p>${esc(b.intro)}</p></div>` : ''}
+        ${arr(b.sections).map((sec) => `<div class="blk"><h3>${esc(sec.title)}</h3>${sec.intro ? `<p>${esc(sec.intro)}</p>` : ''}
+          ${arr(sec.groups).map((g) => `${g.name ? `<div class="sub-t">${esc(g.name)}</div>` : ''}<ul>${arr(g.items).map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`).join('')}
+        </div>`).join('')}
+      </main>`;
+  }
+
   // ---------- довідка ----------
   function renderAbout() {
     app.innerHTML = `
@@ -402,11 +466,12 @@
       </header>
       <main class="scroll"><div class="about">
         <p><b>Принцип:</b> рішення про кандидата — лише на основі фактів і конкретних доказів, а не інтуїції. Customer First: кандидат, навіть після відмови, залишається нашим клієнтом.</p>
-        <p><b>Етапи (Agenda):</b> підготовка (Gap Analysis резюме) → вступ і адженда → кар'єрний шлях і причини переходів → оцінка CJF за STAR → потенціал → особисте і питання кандидата → наступні кроки і терміни → оцінка і зворотний зв'язок.</p>
-        <p><b>STAR — доказ кожної критичної вимоги (CJF):</b></p>
+        <p><b>Фази інтерв'ю (SMT M4):</b> підготовка (Gap Analysis резюме, питання під кандидата) → Сьогодення (контакт, коротко про JYSK, чому в пошуку зараз) → Минуле (кар'єрний шлях за хронологією) → CJF → Майбутнє → Особисте, питання кандидата і наступні кроки → після співбесіди (дебрифінг, рішення, рекомендації).</p>
+        <p><b>STAR — для кожної критичної вимоги (CJF):</b></p>
         <ul><li><b>S</b> — конкретна ситуація в минулому;</li><li><b>T</b> — завдання чи проблема;</li><li><b>A</b> — дії саме кандидата («я», а не «ми»);</li><li><b>R</b> — вимірюваний результат і висновки.</li></ul>
-        <p>CJF вважається <b>доведеною</b>, лише коли зібрано всі чотири елементи. Загальна відповідь чи «ми зробили» — не доказ: дотискайте.</p>
-        <p><b>Бали знімаються</b>, коли ви не дослухали, перескочили етап, ставите закриті чи навідні питання, приймаєте «ми» замість «я», погоджуєтесь на відповідь без цифр, ставите недоречні особисті питання або порушуєте правила процесу (HR з посади DSM, Grandfather, рекомендації, відмова телефоном). Співбесіда в будь-якому разі йде далі — як у житті.</p>
+        <p>Кожну CJF перевіряють двічі: <b>доказом</b> (приклад успіху) і <b>контрадоказом</b> (провал, конфлікт, помилка — і що кандидат з цього виніс). CJF перевірено, лише коли обидва зібрано за STAR повністю.</p>
+        <p><b>Пастки інтерв'юера:</b> «Дзеркало» — хочеться взяти схожого на себе; «Принцип Пітера» — оцінювати майбутнього керівника за успіхами в продажах, а не за лідерством.</p>
+        <p><b>Бали знімаються</b>, коли ви не дослухали, перескочили фазу, ставите закриті чи навідні питання, приймаєте «ми» замість «я» або «я б зробив» замість реального випадку, погоджуєтесь на відповідь без цифр, ставите недоречні особисті питання, піддаєтеся пасткам або порушуєте правила процесу. Співбесіда в будь-якому разі йде далі — як у житті.</p>
         <p><b>Режими:</b> «Тренування» показує підказку і STAR після кожного питання, «Іспит» — лише фінальний розбір.</p>
         <p><b>Ярлик на телефоні:</b> Android (Chrome) — меню ⋮ → «Додати на головний екран». iPhone (Safari) — «Поділитися» → «На екран „Додому“».</p>
         <p style="color:var(--muted);font-size:13px">Результати зберігаються лише на вашому телефоні. Дані нікуди не надсилаються.${DATA.builtAt ? ' Оновлення сценаріїв: ' + esc(fmtDate(DATA.builtAt)) + '.' : ''}</p>

@@ -10,7 +10,9 @@ const SRC = path.join(ROOT, 'scenarios');
 const OUT = path.join(ROOT, 'site', 'data', 'scenarios.json');
 const CHECK_ONLY = process.argv.includes('--check');
 
-const STAGES = ['prep', 'intro', 'career', 'cjf', 'potential', 'personal', 'close', 'after'];
+// Фази інтерв'ю за SMT M4: Present → Past → CJFs → Future → Family/Interests & Ending (+ підготовка і після)
+const STAGES = ['prep', 'present', 'past', 'cjf', 'future', 'ending', 'after'];
+const STAGE_ALIASES = { intro: 'present', career: 'past', potential: 'future', personal: 'ending', close: 'ending' };
 const STAR = ['S', 'T', 'A', 'R'];
 const DECISIONS = ['invite', 'reject', 'more_info'];
 const END = 'end';
@@ -48,6 +50,7 @@ function validate(file, s) {
     const st = steps[id];
     const where = `крок «${id}»`;
     if (!st || typeof st !== 'object') { err(file, `${where} порожній`); continue; }
+    if (STAGE_ALIASES[st.stage]) st.stage = STAGE_ALIASES[st.stage];
     if (!STAGES.includes(st.stage)) err(file, `${where}: stage має бути одним із ${STAGES.join(', ')}`);
     const opts = asArray(st.options);
     if (opts.length === 0) { err(file, `${where}: немає варіантів (options)`); continue; }
@@ -57,31 +60,36 @@ function validate(file, s) {
       if (!o.text) err(file, `${ow}: немає тексту питання (text)`);
       if (typeof o.points !== 'number') err(file, `${ow}: points має бути числом (наприклад 2 або -1)`);
       if (!o.reply && !o.note && !['prep', 'after'].includes(st.stage)) err(file, `${ow}: потрібна відповідь кандидата (reply) або пояснення (note)`);
+      for (const v of asArray(o.values)) if (!['trader', 'colleague', 'spirit'].includes(v)) err(file, `${ow}: values «${v}» — дозволено trader, colleague, spirit`);
       if (o.decision != null) {
         if (!DECISIONS.includes(o.decision)) err(file, `${ow}: decision має бути одним із ${DECISIONS.join(', ')}`);
         decisionsUsed.add(o.decision);
       }
       if (!o.next) err(file, `${ow}: немає next (наступний крок або end)`);
       else if (o.next !== END && !steps[o.next]) err(file, `${ow}: next «${o.next}» — такого кроку немає`);
-      // evidence: { вимога: [S, T, A, R] } — які елементи STAR отримано цим питанням
-      const ev = { ...(o.evidence || {}) };
-      for (const c of asArray(o.covers)) ev[c] = STAR; // covers — скорочення: вся STAR одразу
-      o.evidence = {};
-      for (const [c, letters] of Object.entries(ev)) {
-        if (!reqIds.has(c)) { err(file, `${ow}: evidence «${c}» — такої вимоги немає в requirements`); continue; }
-        const ls = (Array.isArray(letters) ? letters : String(letters).split('')).map((x) => String(x).trim().toUpperCase()).filter(Boolean);
-        for (const l of ls) if (!STAR.includes(l)) err(file, `${ow}: evidence ${c}: «${l}» — дозволено лише S, T, A, R`);
-        o.evidence[c] = [...new Set(ls)];
-        (coverable[c] ||= new Set()); ls.forEach((l) => coverable[c].add(l));
+      // evidence: доказ успіху, contra: контрадоказ. Формат: { вимога: [S, T, A, R] }
+      const raw = { evidence: { ...(o.evidence || {}) }, contra: { ...(o.contra || {}) } };
+      for (const c of asArray(o.covers)) raw.evidence[c] = STAR; // covers — скорочення: увесь доказ одразу
+      for (const field of ['evidence', 'contra']) {
+        o[field] = {};
+        for (const [c, letters] of Object.entries(raw[field])) {
+          if (!reqIds.has(c)) { err(file, `${ow}: ${field} «${c}» — такої вимоги немає в requirements`); continue; }
+          const ls = (Array.isArray(letters) ? letters : String(letters).split('')).map((x) => String(x).trim().toUpperCase()).filter(Boolean);
+          for (const l of ls) if (!STAR.includes(l)) err(file, `${ow}: ${field} ${c}: «${l}» — дозволено лише S, T, A, R`);
+          o[field][c] = [...new Set(ls)];
+          const key = field + ':' + c;
+          (coverable[key] ||= new Set()); ls.forEach((l) => coverable[key].add(l));
+        }
+        if (!Object.keys(o[field]).length) delete o[field];
       }
       delete o.covers;
     });
   }
   if (errors > start) return false;
 
-  for (const r of reqIds) {
-    const miss = STAR.filter((l) => !coverable[r]?.has(l));
-    if (miss.length) warn(file, `вимогу «${r}» неможливо довести повністю: ніде не отримати ${miss.join(', ')}`);
+  for (const r of reqIds) for (const [field, name] of [['evidence', 'доказ'], ['contra', 'контрадоказ']]) {
+    const miss = STAR.filter((l) => !coverable[field + ':' + r]?.has(l));
+    if (miss.length) warn(file, `вимога «${r}»: ${name} неможливо зібрати повністю — ніде не отримати ${miss.join(', ')}`);
   }
 
   // Досяжність кроків, відсутність циклів, максимальний бал (найкращий шлях)
@@ -132,11 +140,22 @@ for (const f of files) {
   }
 }
 
+// Банк питань і чекліст рекомендацій (довідка в застосунку)
+let bank = null;
+const BANK = path.join(ROOT, 'bank', 'question-bank.yaml');
+if (fs.existsSync(BANK)) {
+  try {
+    bank = yaml.load(fs.readFileSync(BANK, 'utf8'));
+    if (!Array.isArray(bank?.sections)) err('bank/question-bank.yaml', 'потрібен список sections');
+    else console.log(`✅ bank/question-bank.yaml: розділів ${bank.sections.length}`);
+  } catch (e) { err('bank/question-bank.yaml', `помилка YAML: ${e.reason || e.message}`); }
+}
+
 console.log(`\nСценаріїв: ${scenarios.length}. Помилок: ${errors}. Попереджень: ${warnings}.`);
 if (errors) process.exit(1);
 if (!CHECK_ONLY) {
   scenarios.sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || a.title.localeCompare(b.title, 'uk'));
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
-  fs.writeFileSync(OUT, JSON.stringify({ builtAt: new Date().toISOString(), scenarios }));
+  fs.writeFileSync(OUT, JSON.stringify({ builtAt: new Date().toISOString(), scenarios, bank }));
   console.log(`Записано: ${path.relative(ROOT, OUT)}`);
 }

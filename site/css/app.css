@@ -193,3 +193,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .star-legend span { display: flex; gap: 6px; align-items: center; }
 .star-legend i { background: var(--brand); color: #fff; }
 .muted { color: var(--muted); font-size: 13.5px; }
+.star-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.star-row .kind { width: 52px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.msg .who { display: block; font-size: 12px; font-weight: 700; color: var(--brand-2); margin-bottom: 2px; }
+.bank h3 { font-size: 16px; margin: 0 0 6px; }
+.bank .blk { background: var(--card); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 10px; }
+.bank .sub-t { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 10px 0 4px; }
+.bank ul { margin: 0; padding-left: 18px; }
+.bank li { font-size: 15px; margin-bottom: 6px; }
+.bank p { font-size: 14px; color: var(--muted); margin: 0 0 6px; }
+.dm-note ul { margin: 4px 0 8px; padding-left: 18px; }
+.dm-note li { font-size: 14px; margin-bottom: 4px; }
