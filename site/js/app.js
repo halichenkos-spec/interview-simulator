@@ -26,6 +26,7 @@
     reject: 'Відмовити',
     more_info: 'Зібрати більше фактів',
   };
+  const LOGO = `<svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="rgba(255,255,255,.12)"/><path d="M416 228c0-22-18-40-40-40h-6v66c0 38-31 68-68 68h-86v8c0 22 18 40 40 40h86l54 44v-44c11 0 20-9 20-20z" fill="#ffd24a"/><path d="M96 150c0-26 21-46 46-46h170c26 0 46 20 46 46v98c0 26-20 46-46 46H200l-62 50v-50h4c-25 0-46-20-46-46z" fill="#fff"/><circle class="d" cx="170" cy="200" r="16" fill="#0b3d6e"/><circle class="d" cx="227" cy="200" r="16" fill="#0b3d6e"/><circle class="d" cx="284" cy="200" r="16" fill="#0b3d6e"/></svg>`;
   const LS_RESULTS = 'jis.results.v1';
   const LS_MODE = 'jis.mode';
 
@@ -105,6 +106,7 @@
     const results = loadResults();
     app.innerHTML = `
       <header class="top">
+        ${LOGO}
         <h1>Тренажер співбесід<span class="sub">для керуючих магазинів</span></h1>
         <button class="icon-btn" data-go="#/about" aria-label="Як це працює">?</button>
       </header>
@@ -571,6 +573,16 @@
       return;
     }
     route();
+    hideSplash();
+  }
+  // заставка: показується раз за сеанс, щонайменше ~1,8 с, щоб анімація встигла програтися
+  function hideSplash() {
+    const sp = document.getElementById('splash');
+    if (!sp) return;
+    try { sessionStorage.setItem('jis.splash', '1'); } catch { /* приватний режим */ }
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const wait = Math.max(0, (calm ? 600 : 1800) - performance.now());
+    setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); }, wait);
   }
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

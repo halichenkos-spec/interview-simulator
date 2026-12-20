@@ -224,3 +224,34 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .card.lvl-1:active { border-color: #2e9d5f; }
 .card.lvl-2:active { border-color: #e0a800; }
 .card.lvl-3:active { border-color: #d64535; }
+
+/* ---------- заставка і логотип ---------- */
+.splash {
+  position: fixed; inset: 0; z-index: 100; background: var(--brand); color: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  transition: opacity .45s ease, transform .45s ease;
+}
+.splash.out { opacity: 0; transform: scale(1.06); pointer-events: none; }
+.sp-logo { width: 150px; height: 150px; overflow: visible; margin-bottom: 18px; }
+.sp-w, .sp-y, .logo .d, .sp-logo .d { transform-box: fill-box; transform-origin: center; }
+.sp-w { animation: sp-pop .6s cubic-bezier(.2,1.4,.4,1) both; }
+.sp-y { animation: sp-slide .55s cubic-bezier(.2,1.2,.4,1) .35s both; }
+.sp-logo .d { animation: sp-type 1s ease-in-out .7s infinite; }
+.sp-logo .d:nth-child(3) { animation-delay: .85s; }
+.sp-logo .d:nth-child(4) { animation-delay: 1s; }
+.sp-title { font-size: 24px; font-weight: 750; letter-spacing: .01em; animation: sp-up .5s ease .65s both; }
+.sp-sub { font-size: 15px; opacity: .75; animation: sp-up .5s ease .8s both; }
+@keyframes sp-pop { from { transform: scale(.3) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes sp-slide { from { transform: translate(40%, 40%) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes sp-type { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-35%); } }
+@keyframes sp-up { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.top .logo { width: 40px; height: 40px; flex-shrink: 0; }
+.top .logo .d { animation: logo-type 6s ease-in-out infinite; }
+.top .logo .d:nth-of-type(2) { animation-delay: .15s; }
+.top .logo .d:nth-of-type(3) { animation-delay: .3s; }
+@keyframes logo-type { 0%, 12%, 100% { transform: none; } 4% { transform: translateY(-30%); } 8% { transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .splash *, .top .logo .d { animation: none !important; }
+}
