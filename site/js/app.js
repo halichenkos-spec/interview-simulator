@@ -147,12 +147,10 @@
             ${avatarHtml(s)}
             <div><h2>${esc(s.candidate.name)}${s.candidate.age ? ', ' + esc(s.candidate.age) : ''}</h2>
             <div class="pos">Кандидат на посаду: ${esc(s.position)}</div>
-            <div class="pos">${esc(levelOf(s).t)}: ${esc(levelOf(s).d)}</div></div>
+            <div class="pos">Складність: ${['легкий','середній','складний'][(levelOf(s).n||1)-1]}</div></div>
           </div>
           ${s.candidate.summary ? `<p><b>Резюме:</b> ${esc(s.candidate.summary)}</p>` : ''}
-          ${s.brief ? `<p>${esc(s.brief)}</p>` : ''}
         </div>
-        ${s.prep ? `<div class="section-title">Ваша роль на співбесіді</div><div class="profile"><p style="margin:0">${esc(s.prep)}</p></div>` : ''}
         <div class="section-title">Критичні вимоги (CJF): для кожної — доказ і контрадоказ за STAR</div>
         <ul class="req-list">${arr(s.requirements).map((r) => `<li><span>☐</span><span><b>${esc(r.title)}</b>${r.description ? `<br><span class="muted">${esc(r.description)}</span>` : ''}</span></li>`).join('')}</ul>
         <div class="star-legend">${STAR.map((x) => `<span><i>${x.k}</i>${x.t}</span>`).join('')}</div>
@@ -400,6 +398,7 @@
           ${r.decisionOk ? '' : `<div class="your">Правильно: ${esc(DECISIONS[s.verdict.correct])}</div>`}
           ${esc(s.verdict.explanation || '')}
         </div>` : ''}
+        ${s.brief ? `<div class="section-title">Хто це був</div><div class="verdict">${esc(s.brief)}</div>` : ''}
 
         <div class="section-title">Бали за етапами</div>
         <div class="stage-sum">${scenarioStages(s).map((st) => `<div><b>${r.stageScores[st.id] != null ? signed(r.stageScores[st.id]) : '—'}</b>${st.short}</div>`).join('')}</div>
