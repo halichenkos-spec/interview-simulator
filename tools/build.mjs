@@ -118,6 +118,49 @@ function validate(file, s) {
   return errors === start;
 }
 
+// «Дотиснути» шаблонну відповідь. Якщо інтерв'юер поставив слабке питання (закрите, навідне,
+// гіпотетичне, шаблонне) і отримав загальну відповідь, наступним кроком він може повернутися
+// до суті: +1 і реальна відповідь кандидата (як на сильне питання), або прийняти шаблон: −1.
+// Вимкнути для варіанта: probe: false.
+const PROBE_SKIP = /перескок|не стосується|іншу тему|збили|пішли за|самі віддали|дискримін|не для CJF|не про CJF|не доказ|Деталь/i;
+function addProbes(s) {
+  if (!s || typeof s.steps !== 'object') return;
+  const add = {};
+  for (const [id, st] of Object.entries(s.steps)) {
+    if (!['past', 'cjf', 'future'].includes(st?.stage) || !Array.isArray(st.options)) continue;
+    const top = Math.max(...st.options.map((o) => Number(o.points) || 0));
+    const best = st.options.find((o) => (Number(o.points) || 0) === top);
+    const bestReply = asArray(best?.reply).join(' ');
+    if (!best || bestReply.length < 50) continue;
+    st.options.forEach((o, k) => {
+      const pts = Number(o.points) || 0;
+      if (o === best || o.probe === false || pts > 0 || pts < -2) return;
+      const t = String(o.text || '');
+      if (!/\?\s*$/.test(t) && !/(назвіть|розкажіть|опишіть|поясніть)/i.test(t)) return;
+      if (asArray(o.reply).join(' ').length >= 90 || o.evidence || o.contra || o.covers) return;
+      if (PROBE_SKIP.test(String(o.feedback || ''))) return;
+      const pid = `${id}__probe${k}`;
+      const ask = st.stage === 'cjf'
+        ? 'А можна конкретніше? Як це було насправді — розкажіть на прикладі.'
+        : 'А можна конкретніше? Що саме ви маєте на увазі?';
+      add[pid] = {
+        stage: st.stage,
+        options: [
+          { text: ask, points: 1,
+            feedback: 'Ви помітили загальну чи шаблонну відповідь і дотиснули. Наступного разу питайте так одразу.',
+            reply: best.reply, evidence: best.evidence, contra: best.contra, covers: best.covers, values: best.values, next: best.next },
+          { text: 'Зрозуміло, дякую. Це якраз те, що потрібно продавцю, тож рухаймося далі.', points: -1,
+            feedback: 'Ви прийняли загальну відповідь без прикладу.', reply: 'Гаразд.', next: o.next },
+          { text: 'Чудово! Мені подобається ваш підхід — думаю, ви добре впишетеся в команду.', points: -1,
+            feedback: 'Оцінка за словами, а не за фактами. І сигнал кандидату, що рішення вже ухвалено.', reply: 'Дякую! 😊', next: o.next },
+        ].map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined))),
+      };
+      o.next = pid;
+    });
+  }
+  Object.assign(s.steps, add);
+}
+
 const files = fs.readdirSync(SRC).filter((f) => /\.ya?ml$/i.test(f) && !f.startsWith('_')).sort();
 const scenarios = [];
 const seen = new Set();
@@ -131,6 +174,7 @@ for (const f of files) {
     continue;
   }
   if (!data || typeof data !== 'object') { err(f, 'файл порожній'); continue; }
+  addProbes(data);
   if (validate(f, data) && errors === before) {
     if (seen.has(data.id)) { err(f, `id «${data.id}» вже використано в іншому файлі`); continue; }
     seen.add(data.id);

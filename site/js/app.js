@@ -186,7 +186,7 @@
       <header class="top">
         <button class="icon-btn" id="quit" aria-label="Завершити">✕</button>
         <div class="avatar" style="width:38px;height:38px;font-size:22px">${esc(s.candidate.avatar || '🙂')}</div>
-        <h1>${esc(s.candidate.name)}<span class="sub" id="status">кандидат · ${esc(s.position)}</span></h1>
+        <h1>${esc(s.candidate.name)}<span class="sub" id="status">кандидат</span></h1>
         ${g.mode === 'train' ? `<span class="score-pill" id="score">${g.score}</span>` : ''}
       </header>
       <div class="stages" id="stages"></div>
@@ -198,6 +198,7 @@
     // відновити переписку (наприклад, після повороту екрана)
     const chat = document.getElementById('chat');
     g.transcript.forEach((m) => chat.appendChild(m.cloneNode(true)));
+    if (window.ResizeObserver) new ResizeObserver(() => { chat.scrollTop = chat.scrollHeight; }).observe(chat);
     updateStages();
     if (g.finished) return showFinish();
     if (!g.waiting) enterStep(g.stepId, g.transcript.length > 0);
@@ -208,6 +209,13 @@
     const list = scenarioStages(game.s);
     const cur = list.findIndex((x) => x.id === game.s.steps[game.stepId]?.stage);
     el.innerHTML = list.map((st, i) => `<div class="${game.finished || i < cur ? 'done' : i === cur ? 'cur' : ''}">${st.short}</div>`).join('');
+  }
+
+  // після появи варіантів чат стискається — тримаємо останню репліку на виду
+  function stickBottom() {
+    const chat = document.getElementById('chat'); if (!chat) return;
+    chat.scrollTop = chat.scrollHeight;
+    requestAnimationFrame(() => { chat.scrollTop = chat.scrollHeight; });
   }
 
   function addNode(cls, html) {
@@ -227,7 +235,7 @@
       if (status) status.textContent = 'друкує…';
       await sleep(Math.min(3200, 600 + String(line).length * 18));
       t.remove();
-      if (status) status.textContent = 'кандидат · ' + game.s.position;
+      if (status) status.textContent = 'кандидат';
       addNode('msg cand', (speaker ? `<span class="who">${esc(speaker)}</span>` : '') + esc(line));
       await sleep(250);
     }
@@ -251,6 +259,7 @@
     box.innerHTML = `<div class="hint">Оберіть, що скажете кандидату</div>` +
       g.shuffled.opts.map((o, i) => `<button class="choice" data-i="${i}">${esc(o.text)}</button>`).join('');
     box.scrollTop = 0;
+    stickBottom();
   }
 
   async function choose(i) {
