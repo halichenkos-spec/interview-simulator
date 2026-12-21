@@ -189,7 +189,8 @@
       if (started || !flow.isConnected) return; started = true;
       flow.classList.remove('wait'); flow.classList.add('go');
       [0, 1, 2, 3].forEach((i) => setTimeout(() => flow.isConnected && sound('tick', i), 500 + i * 380));
-      setTimeout(() => flow.classList.add('pulse'), 500 + 4 * 380 + 250);
+      // наприкінці S-T-A-R разом — одне легке збільшення і звук sounds/star.mp3 (якщо файл є)
+      setTimeout(() => { if (!flow.isConnected) return; flow.classList.add('pulse'); playFile('star'); }, 500 + 4 * 380 + 250);
     };
     const later = () => setTimeout(run, 0);
     if ('IntersectionObserver' in window) {
@@ -234,7 +235,7 @@
     o.connect(gn).connect(actx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
   }
   // Свої звуки: покладіть файл site/sounds/send.mp3, reply.mp3 або pick.mp3 — він гратиме замість синтезованого.
-  const SOUND_FILES = { send: 'sounds/send.mp3', reply: 'sounds/reply.mp3', pick: 'sounds/pick.mp3', intro: 'sounds/intro.mp3', click: 'sounds/click.mp3' };
+  const SOUND_FILES = { send: 'sounds/send.mp3', reply: 'sounds/reply.mp3', pick: 'sounds/pick.mp3', intro: 'sounds/intro.mp3', click: 'sounds/click.mp3', star: 'sounds/star.mp3' };
   const custom = {}; let customLoading = false;
   // Файли декодуються в Web Audio при першому звуці (після дотику користувача) — так працює і на iPhone
   function loadCustom() {

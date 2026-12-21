@@ -339,8 +339,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .star-flow.go .s2 { animation-delay: 1.26s; }
 .star-flow.go .s3 { animation-delay: 1.64s; }
 @keyframes drop { from { opacity: 0; transform: translateY(-18px) scale(.9); } to { opacity: 1; transform: none; } }
-.star-flow.pulse .sf { animation: glow 1.4s ease-in-out 2 both; }
-@keyframes glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 210, 74, 0); transform: none; }
-  50% { box-shadow: 0 0 0 3px rgba(255, 210, 74, .9); transform: scale(1.04); }
+.star-flow.pulse .sf { animation: together .7s ease-in-out both; }
+@keyframes together { 0%, 100% { transform: none; } 45% { transform: scale(1.03); } }
 }
