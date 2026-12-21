@@ -20,6 +20,14 @@
     { id: 'colleague', t: 'Колега', d: 'готовий допомогти, поважає колег, гнучкий, відкритий і чесний, позитивний' },
     { id: 'spirit', t: 'Командний дух', d: 'відданий, лояльний, готовий співпрацювати, висловлює думку, представник JYSK' },
   ];
+  // Схема STAR для екрана «Перед співбесідою»: чотири кроки прикладу і питання, яким їх дотискати
+  const STAR_FLOW = `<div class="star-flow">${[
+    ['S', 'Ситуація', 'Коли і де це було?'],
+    ['T', 'Завдання', 'Що треба було зробити?'],
+    ['A', 'Дії', 'Що зробили саме ви?'],
+    ['R', 'Результат', 'Чим закінчилося? Цифри і висновки'],
+  ].map(([k, t, q], i) => `<div class="sf s${i}"><i>${k}</i><b>${t}</b><span>${q}</span></div>`).join('')}</div>
+  <div class="star-note">Для кожної вимоги — два приклади: <b>успіх</b> (доказ) і <b>невдача</b> (контрадоказ). Почули «ми» — питайте «а що зробили саме ви?»</div>`;
   const LOGO = `<svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="rgba(255,255,255,.12)"/><path d="M416 228c0-22-18-40-40-40h-6v66c0 38-31 68-68 68h-86v8c0 22 18 40 40 40h86l54 44v-44c11 0 20-9 20-20z" fill="#ffd24a"/><path d="M96 150c0-26 21-46 46-46h170c26 0 46 20 46 46v98c0 26-20 46-46 46H200l-62 50v-50h4c-25 0-46-20-46-46z" fill="#fff"/><circle class="d" cx="170" cy="200" r="16" fill="#0b3d6e"/><circle class="d" cx="227" cy="200" r="16" fill="#0b3d6e"/><circle class="d" cx="284" cy="200" r="16" fill="#0b3d6e"/></svg>`;
   const LS_RESULTS = 'jis.results.v1';
   const LS_MODE = 'jis.mode';
@@ -156,9 +164,10 @@
           </div>
           ${s.candidate.summary ? `<p><b>Резюме:</b> ${esc(s.candidate.summary)}</p>` : ''}
         </div>
-        <div class="section-title">Критичні вимоги (CJF): для кожної — доказ і контрадоказ за STAR</div>
+        <div class="section-title">Критичні вимоги (CJF)</div>
         <ul class="req-list">${arr(s.requirements).map((r) => `<li><span>☐</span><span><b>${esc(r.title)}</b>${r.description ? `<br><span class="muted">${esc(r.description)}</span>` : ''}</span></li>`).join('')}</ul>
-        <div class="star-legend">${STAR.map((x) => `<span><i>${x.k}</i>${x.t}</span>`).join('')}</div>
+        <div class="section-title">Як перевіряти: STAR</div>
+        ${STAR_FLOW}
         <div class="section-title">Режим</div>
         <div class="mode">
           <button data-mode="train" class="${mode === 'train' ? 'on' : ''}"><b>Тренування</b><span>Підказка і бали після кожного питання</span></button>
@@ -166,6 +175,27 @@
         </div>
         <button class="primary" data-start="${esc(s.id)}">Почати співбесіду</button>
       </main>`;
+    animateBrief();
+  }
+  // Анімація: спершу з'являються CJF, потім по черзі «випадають» S, T, A, R з тихим «пік», наприкінці всі разом блимають.
+  // STAR стартує, коли схема на екрані (на телефоні вона часто нижче — тоді при прокрутці).
+  function animateBrief() {
+    const flow = document.querySelector('.star-flow'); if (!flow) return;
+    if (FAST || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    app.querySelector('.req-list')?.classList.add('anim');
+    flow.classList.add('wait');
+    let started = false;
+    const run = () => {
+      if (started || !flow.isConnected) return; started = true;
+      flow.classList.remove('wait'); flow.classList.add('go');
+      [0, 1, 2, 3].forEach((i) => setTimeout(() => flow.isConnected && sound('tick', i), 500 + i * 380));
+      setTimeout(() => flow.classList.add('pulse'), 500 + 4 * 380 + 250);
+    };
+    const later = () => setTimeout(run, 0);
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); setTimeout(later, 650); } }, { threshold: 0.6 });
+      io.observe(flow);
+    } else setTimeout(run, 700);
   }
 
   // ---------- співбесіда ----------
@@ -204,21 +234,50 @@
     o.connect(gn).connect(actx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
   }
   // Свої звуки: покладіть файл site/sounds/send.mp3, reply.mp3 або pick.mp3 — він гратиме замість синтезованого.
-  const SOUND_FILES = { send: 'sounds/send.mp3', reply: 'sounds/reply.mp3', pick: 'sounds/pick.mp3' };
-  const custom = {};
-  for (const [k, src] of Object.entries(SOUND_FILES)) {
-    if (FAST) break;
-    const au = new Audio(); au.preload = 'auto';
-    au.addEventListener('canplaythrough', () => { custom[k] = au; }, { once: true });
-    au.src = src;
+  const SOUND_FILES = { send: 'sounds/send.mp3', reply: 'sounds/reply.mp3', pick: 'sounds/pick.mp3', intro: 'sounds/intro.mp3', click: 'sounds/click.mp3' };
+  const custom = {}; let customLoading = false;
+  // Файли декодуються в Web Audio при першому звуці (після дотику користувача) — так працює і на iPhone
+  function loadCustom() {
+    if (customLoading) return; customLoading = true;
+    for (const [k, src] of Object.entries(SOUND_FILES)) {
+      fetch(src).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+        .then((buf) => new Promise((ok, no) => actx.decodeAudioData(buf, ok, no)))
+        .then((ab) => { custom[k] = ab; }).catch(() => { /* файлу немає — синтезований звук */ });
+    }
   }
-  function sound(kind) {
+  // Підготувати звуки заздалегідь, на першому дотику до екрана
+  const unlock = () => {
+    try { actx ||= new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); loadCustom(); } catch { /* */ }
+  };
+  if (!FAST) { document.addEventListener('pointerdown', unlock, { once: true }); document.addEventListener('keydown', unlock, { once: true }); }
+  // Звук лише з файлу (вступ, клік): якщо файл ще вантажиться — дочекатися; синтезованої заміни немає
+  async function playFile(kind) {
     if (FAST || !soundOn()) return;
-    if (custom[kind]) { const a = custom[kind].cloneNode(); a.volume = 0.6; a.play().catch(() => {}); return; }
+    try {
+      unlock();
+      for (let i = 0; i < 20 && !custom[kind]; i++) await new Promise((r) => setTimeout(r, 50));
+      if (!custom[kind]) return;
+      const src = actx.createBufferSource(); const gn = actx.createGain();
+      src.buffer = custom[kind]; gn.gain.value = 0.7; src.connect(gn).connect(actx.destination); src.start();
+    } catch { /* */ }
+  }
+  function sound(kind, n = 0) {
+    if (FAST || !soundOn()) return;
+    try {
+      actx ||= new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+      loadCustom();
+      if (custom[kind]) {
+        const src = actx.createBufferSource(); const gn = actx.createGain();
+        src.buffer = custom[kind]; gn.gain.value = 0.7; src.connect(gn).connect(actx.destination); src.start();
+        return;
+      }
+    } catch { return; }
     try {
       actx ||= new (window.AudioContext || window.webkitAudioContext)();
       if (actx.state === 'suspended') actx.resume();
       const t = actx.currentTime + 0.01;
+      if (kind === 'tick') { beep(t, [660, 784, 988, 1319][n] || 880, 0.09, { type: 'triangle', vol: 0.07 }); return; } // «ту-ту-ту-ту» для STAR
       if (kind === 'pick') beep(t, 1250, 0.07, { type: 'triangle', vol: 0.06 });          // легкий «тік» на зелене блимання
       if (kind === 'send') beep(t, 520, 0.16, { vol: 0.09, to: 980 });                     // «вжух» — питання відправлено
       if (kind === 'reply') { beep(t, 784, 0.16, { type: 'triangle', vol: 0.1 }); beep(t + 0.11, 1175, 0.24, { type: 'triangle', vol: 0.09 }); } // «дзинь-дзень» — відповідь кандидата
@@ -787,6 +846,7 @@
   // ---------- обробка натискань ----------
   app.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
+    if (!b.closest('#choices')) playFile('click'); // легкий клік на кнопках інтерфейсу (не на варіантах у чаті)
     if (b.dataset.logout) return logout();
     if (b.dataset.go) return go(b.dataset.go);
     if (b.dataset.filter) { filter = b.dataset.filter; return renderHome(); }
@@ -872,7 +932,7 @@
       busy(true); err('');
       try {
         const r = await api({ action: 'verify', email, code: inp.value });
-        if (r.ok) { localStorage.setItem(LS_AUTH, JSON.stringify({ token: r.token, email: r.email, exp: r.exp })); return start(); }
+        if (r.ok) { localStorage.setItem(LS_AUTH, JSON.stringify({ token: r.token, email: r.email, exp: r.exp })); playFile('intro'); return start(); }
         err((AUTH_ERR[r.error] || AUTH_ERR.server) + (r.left ? ` Залишилось спроб: ${r.left}.` : ''));
         if (r.error === 'expired' || r.error === 'not_allowed') setTimeout(() => renderLogin('email', email), 1800);
         inp.value = '';
@@ -901,6 +961,11 @@
     if (API_URL) recheck();
   }
   // заставка: показується раз за сеанс, щонайменше ~1,8 с, щоб анімація встигла програтися
+  // Вступний звук на заставці. Браузер дозволяє звук лише після дотику, тож на першому відкритті він часто мовчить —
+  // тоді вступ звучить після входу за кодом.
+  if (!FAST && document.getElementById('splash') && soundOn()) {
+    try { const a = new Audio('sounds/intro.mp3'); a.volume = 0.7; a.play().catch(() => {}); } catch { /* */ }
+  }
   function hideSplash() {
     const sp = document.getElementById('splash');
     if (!sp) return;

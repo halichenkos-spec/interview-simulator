@@ -78,8 +78,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .profile h2 { margin: 0; font-size: 20px; }
 .profile .pos { color: var(--muted); font-size: 14px; }
 .profile p { margin: 8px 0 0; font-size: 15px; }
-.req-list { list-style: none; padding: 0; margin: 0; }
-.req-list li { background: var(--card); border-radius: 12px; padding: 10px 14px; margin-bottom: 6px; font-size: 15px; display: flex; gap: 10px; }
+.req-list { list-style: none; padding: 0; margin: 0; display: grid; grid-auto-rows: 1fr; gap: 6px; }
+.req-list li { background: var(--card); border-radius: 12px; padding: 10px 14px; font-size: 15px; display: flex; gap: 10px; align-items: flex-start; }
 .mode { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mode button {
   background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 12px; text-align: left;
@@ -303,4 +303,43 @@ button { font: inherit; color: inherit; cursor: pointer; }
   0% { background: var(--good-bg); border: 2px solid var(--good); color: var(--text); }
   30% { background: #c4ebd3; border: 2px solid var(--good); color: var(--text); }
   100% { background: var(--good-bg); border: 2px solid var(--good); color: var(--text); }
+}
+
+/* схема STAR перед співбесідою */
+.star-flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.star-flow .sf {
+  position: relative; background: var(--card); border-radius: 14px; padding: 12px 6px 10px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.star-flow .sf:not(:last-child)::after {
+  content: ''; position: absolute; right: -6px; top: 30px; width: 0; height: 0; z-index: 1;
+  border-top: 6px solid transparent; border-bottom: 6px solid transparent; border-left: 6px solid #c9d3df;
+}
+.star-flow i {
+  font-style: normal; font-weight: 800; font-size: 20px; width: 40px; height: 40px; border-radius: 50%;
+  display: grid; place-items: center; color: #fff; background: var(--brand);
+}
+.star-flow .s1 i { background: #2c5f93; }
+.star-flow .s2 i { background: #ffd24a; color: var(--brand); }
+.star-flow .s3 i { background: var(--good); }
+.star-flow b { font-size: 13px; }
+.star-flow span { font-size: 11.5px; line-height: 1.25; color: var(--muted); }
+.star-note { font-size: 13px; color: var(--muted); margin: 8px 4px 0; line-height: 1.4; }
+
+/* анімація екрана «Перед співбесідою» */
+.req-list.anim li { animation: rise .45s ease-out both; }
+.req-list.anim li:nth-child(2) { animation-delay: .12s; }
+.req-list.anim li:nth-child(3) { animation-delay: .24s; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.star-flow.wait .sf { opacity: 0; transform: translateY(-14px); }
+.star-flow.go .sf { animation: drop .42s cubic-bezier(.3, 1.5, .5, 1) both; }
+.star-flow.go .s0 { animation-delay: .5s; }
+.star-flow.go .s1 { animation-delay: .88s; }
+.star-flow.go .s2 { animation-delay: 1.26s; }
+.star-flow.go .s3 { animation-delay: 1.64s; }
+@keyframes drop { from { opacity: 0; transform: translateY(-18px) scale(.9); } to { opacity: 1; transform: none; } }
+.star-flow.pulse .sf { animation: glow 1.4s ease-in-out 2 both; }
+@keyframes glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 210, 74, 0); transform: none; }
+  50% { box-shadow: 0 0 0 3px rgba(255, 210, 74, .9); transform: scale(1.04); }
 }
