@@ -213,7 +213,7 @@
     o.connect(gn).connect(actx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
   }
   // Свої звуки: покладіть файл site/sounds/send.mp3, reply.mp3 або pick.mp3 — він гратиме замість синтезованого.
-  const SOUND_FILES = { send: 'sounds/send.mp3', reply: 'sounds/reply.mp3', pick: 'sounds/pick.mp3' };
+  const SOUND_FILES = { send: 'sounds/send.mp3', reply: 'sounds/reply.mp3', pick: 'sounds/pick.mp3', intro: 'sounds/intro.mp3', click: 'sounds/click.mp3' };
   const custom = {}; let customLoading = false;
   // Файли декодуються в Web Audio при першому звуці (після дотику користувача) — так працює і на iPhone
   function loadCustom() {
@@ -225,9 +225,21 @@
     }
   }
   // Підготувати звуки заздалегідь, на першому дотику до екрана
-  if (!FAST) document.addEventListener('pointerdown', () => {
-    try { actx ||= new (window.AudioContext || window.webkitAudioContext)(); loadCustom(); } catch { /* */ }
-  }, { once: true });
+  const unlock = () => {
+    try { actx ||= new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); loadCustom(); } catch { /* */ }
+  };
+  if (!FAST) { document.addEventListener('pointerdown', unlock, { once: true }); document.addEventListener('keydown', unlock, { once: true }); }
+  // Звук лише з файлу (вступ, клік): якщо файл ще вантажиться — дочекатися; синтезованої заміни немає
+  async function playFile(kind) {
+    if (FAST || !soundOn()) return;
+    try {
+      unlock();
+      for (let i = 0; i < 20 && !custom[kind]; i++) await new Promise((r) => setTimeout(r, 50));
+      if (!custom[kind]) return;
+      const src = actx.createBufferSource(); const gn = actx.createGain();
+      src.buffer = custom[kind]; gn.gain.value = 0.7; src.connect(gn).connect(actx.destination); src.start();
+    } catch { /* */ }
+  }
   function sound(kind) {
     if (FAST || !soundOn()) return;
     try {
@@ -812,6 +824,7 @@
   // ---------- обробка натискань ----------
   app.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
+    if (!b.closest('#choices')) playFile('click'); // легкий клік на кнопках інтерфейсу (не на варіантах у чаті)
     if (b.dataset.logout) return logout();
     if (b.dataset.go) return go(b.dataset.go);
     if (b.dataset.filter) { filter = b.dataset.filter; return renderHome(); }
@@ -897,7 +910,7 @@
       busy(true); err('');
       try {
         const r = await api({ action: 'verify', email, code: inp.value });
-        if (r.ok) { localStorage.setItem(LS_AUTH, JSON.stringify({ token: r.token, email: r.email, exp: r.exp })); return start(); }
+        if (r.ok) { localStorage.setItem(LS_AUTH, JSON.stringify({ token: r.token, email: r.email, exp: r.exp })); playFile('intro'); return start(); }
         err((AUTH_ERR[r.error] || AUTH_ERR.server) + (r.left ? ` Залишилось спроб: ${r.left}.` : ''));
         if (r.error === 'expired' || r.error === 'not_allowed') setTimeout(() => renderLogin('email', email), 1800);
         inp.value = '';
@@ -926,6 +939,11 @@
     if (API_URL) recheck();
   }
   // заставка: показується раз за сеанс, щонайменше ~1,8 с, щоб анімація встигла програтися
+  // Вступний звук на заставці. Браузер дозволяє звук лише після дотику, тож на першому відкритті він часто мовчить —
+  // тоді вступ звучить після входу за кодом.
+  if (!FAST && document.getElementById('splash') && soundOn()) {
+    try { const a = new Audio('sounds/intro.mp3'); a.volume = 0.7; a.play().catch(() => {}); } catch { /* */ }
+  }
   function hideSplash() {
     const sp = document.getElementById('splash');
     if (!sp) return;
