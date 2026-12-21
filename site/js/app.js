@@ -35,7 +35,7 @@
   // Адреса веб-застосунку Google Apps Script (tools/google-sheet.gs): вхід за кодом з пошти + запис питань у таблицю.
   // Див. docs/ВХІД_ЗА_КОДОМ.md і docs/ГОЛОС_І_ТАБЛИЦЯ.md.
   // Порожня — вхід вимкнено (тренажер відкритий), записи питань чекають у черзі на телефоні.
-  const API_URL = '';
+  const API_URL = 'https://script.google.com/macros/s/AKfycbxhFQxdfkEjWeL2bUjvwCSk5yBjG2igzxFaKnqd8EtibCkG-UhhMFwe40mHvYxYCm5K/exec';
   const SESSION = Math.random().toString(36).slice(2, 10);
 
   const app = document.getElementById('app');
