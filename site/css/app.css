@@ -273,7 +273,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .heard { font-size: 13.5px; color: var(--text); text-align: center; flex-shrink: 0; }
 .heard:empty { display: none; }
 .heard .pick { display: block; width: 100%; margin-top: 6px; }
-.note.heard-as { font-size: 12px; }
 .link-btn { background: none; border: 0; color: var(--brand-2); font-size: 13px; padding: 4px; text-decoration: underline; flex-shrink: 0; }
 .suggest { display: flex; flex-direction: column; gap: 8px; }
 .suggest textarea, .suggest select { border: 1.5px solid var(--line); border-radius: 12px; padding: 9px 12px; font: inherit; font-size: 15px; background: var(--card); }
@@ -294,3 +293,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .login .l-err { color: var(--bad); font-size: 14px; }
 .login .l-err:empty { display: none; }
 .login .l-note { font-size: 12.5px; }
+
+/* обраний варіант коротко блимає зеленим */
+#choices.locked { pointer-events: none; }
+.choice.picked { animation: picked .7s ease-out both; }
+@keyframes picked {
+  0% { background: var(--good-bg); border: 2px solid var(--good); color: var(--text); }
+  30% { background: #c4ebd3; border: 2px solid var(--good); color: var(--text); }
+  100% { background: var(--good-bg); border: 2px solid var(--good); color: var(--text); }
+}

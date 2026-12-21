@@ -112,7 +112,6 @@ function validate(file, s) {
 
   if (s.verdict) {
     if (!DECISIONS.includes(s.verdict.correct)) err(file, `verdict.correct має бути одним із ${DECISIONS.join(', ')}`);
-    else if (!decisionsUsed.has(s.verdict.correct)) warn(file, `жоден варіант не має decision: ${s.verdict.correct}`);
   }
   s.maxScore = max;
   return errors === start;
