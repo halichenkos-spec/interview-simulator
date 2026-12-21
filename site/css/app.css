@@ -260,6 +260,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* ---------- голосовий режим і власні питання ---------- */
 .voice-tg { opacity: .55; }
 .voice-tg.on { opacity: 1; background: #ffd24a; }
+.sound-tg { opacity: .55; }
+.sound-tg.on { opacity: 1; }
 .choice.ro { color: var(--muted); border-style: dashed; cursor: default; }
 .voice-bar { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
 .mic {

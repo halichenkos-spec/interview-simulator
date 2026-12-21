@@ -11,8 +11,9 @@ permissions:
   pages: write
   id-token: write
 
+# Перевірки PR мають окрему чергу, щоб не скасовувати публікацію з main
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.ref) || 'pages' }}
   cancel-in-progress: true
 
 jobs:
