@@ -24,6 +24,7 @@
   const LS_RESULTS = 'jis.results.v1';
   const LS_MODE = 'jis.mode';
   const LS_VOICE = 'jis.voice';
+  const LS_SOUND = 'jis.sound';
   const LS_OUTBOX = 'jis.outbox';
   const LS_AUTH = 'jis.auth';
   // Адреса веб-застосунку Google Apps Script (tools/google-sheet.gs): вхід за кодом з пошти + запис питань у таблицю.
@@ -189,6 +190,31 @@
   const isProven = (ev, id) => KINDS.every((x) => full(ev, x.k, id));
   const anyOf = (ev, id) => KINDS.some((x) => starOf(ev, x.k, id).size);
 
+  // ---------- звуки ----------
+  // Власні короткі звуки, синтезовані в браузері (Web Audio) — без файлів і без чужих мелодій.
+  const soundOn = () => localStorage.getItem(LS_SOUND) !== '0';
+  let actx = null;
+  function beep(t0, freq, dur, { type = 'sine', vol = 0.12, to = null } = {}) {
+    const o = actx.createOscillator(); const gn = actx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t0);
+    if (to) o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+    gn.gain.setValueAtTime(0.0001, t0);
+    gn.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+    gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(gn).connect(actx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function sound(kind) {
+    if (FAST || !soundOn()) return;
+    try {
+      actx ||= new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+      const t = actx.currentTime + 0.01;
+      if (kind === 'pick') beep(t, 1250, 0.07, { type: 'triangle', vol: 0.06 });          // легкий «тік» на зелене блимання
+      if (kind === 'send') beep(t, 520, 0.16, { vol: 0.09, to: 980 });                     // «вжух» — питання відправлено
+      if (kind === 'reply') { beep(t, 784, 0.16, { type: 'triangle', vol: 0.1 }); beep(t + 0.11, 1175, 0.24, { type: 'triangle', vol: 0.09 }); } // «дзинь-дзень» — відповідь кандидата
+    } catch { /* звук недоступний — не страшно */ }
+  }
+
   function renderChat() {
     const g = game; const s = g.s;
     app.innerHTML = `
@@ -197,6 +223,7 @@
         ${avatarHtml(s, 'width:38px;height:38px;font-size:22px')}
         <h1>${esc(s.candidate.name)}<span class="sub" id="status">кандидат</span></h1>
         <button class="icon-btn voice-tg${voiceOn() ? ' on' : ''}" id="voiceTg" aria-label="Голосовий режим" title="Голосовий режим">🎤</button>
+        <button class="icon-btn sound-tg${soundOn() ? ' on' : ''}" id="soundTg" aria-label="Звук" title="Звук">${soundOn() ? '🔔' : '🔕'}</button>
         ${g.mode === 'train' ? `<span class="score-pill" id="score">${g.score}</span>` : ''}
       </header>
       <div class="stages" id="stages"></div>
@@ -209,6 +236,13 @@
       stopListening();
       toast(on ? 'Голосовий режим: промовляйте питання' : 'Режим кнопок');
       if (!game.waiting && !game.finished) renderChoices();
+    };
+    document.getElementById('soundTg').onclick = (e) => {
+      const on = !soundOn();
+      localStorage.setItem(LS_SOUND, on ? '1' : '0');
+      e.currentTarget.classList.toggle('on', on); e.currentTarget.textContent = on ? '🔔' : '🔕';
+      if (on) sound('reply');
+      toast(on ? 'Звук увімкнено' : 'Звук вимкнено');
     };
     document.getElementById('quit').onclick = () => {
       if (confirm('Завершити співбесіду? Прогрес не збережеться.')) { game = null; go('#/'); }
@@ -255,6 +289,7 @@
       t.remove();
       if (status) status.textContent = 'кандидат';
       addNode('msg cand', (speaker ? `<span class="who">${esc(speaker)}</span>` : '') + esc(line));
+      sound('reply');
       await sleep(250);
     }
   }
@@ -307,10 +342,11 @@
     // обраний варіант коротко блимає зеленим — так видно, що саме зараховано, без зайвих плашок у чаті
     const box = document.getElementById('choices');
     const el = box && [...box.querySelectorAll('.choice:not(.pick)')][i];
-    if (el) { box.classList.add('locked'); el.classList.add('picked'); await sleep(700); }
+    if (el) { box.classList.add('locked'); el.classList.add('picked'); sound('pick'); await sleep(700); }
     if (game !== g) return;
     if (box) { box.classList.remove('locked'); box.innerHTML = ''; }
     addNode('msg me', esc(said || o.text));
+    sound('send');
     g.score += o.points;
     const gained = [];
     for (const kind of KINDS) for (const [rid, letters] of Object.entries((kind.k === 'proof' ? o.evidence : o.contra) || {})) {
