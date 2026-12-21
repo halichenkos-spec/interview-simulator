@@ -203,7 +203,7 @@
     const s = byId(id);
     game = {
       s, mode: localStorage.getItem(LS_MODE) || 'train',
-      stepId: s.start, score: 0, log: [], evidence: { proof: {}, contra: {} }, evidenceBy: {}, values: {}, stagesSeen: new Set(),
+      stepId: s.start, score: 0, log: [], evidence: { proof: {}, contra: {} }, evidenceBy: {}, values: {}, stagesSeen: new Set(), usedJumps: new Set(), pressure: 0,
       transcript: [], waiting: false, finished: false, startedAt: Date.now(),
     };
     go('#/play');
@@ -376,8 +376,23 @@
       if (st.say) { g.waiting = true; await candidateSays(st.say, st.speaker); g.waiting = false; }
     }
     if (game !== g) return;
-    g.shuffled = g.shuffled && g.shuffled.id === id ? g.shuffled : { id, opts: shuffle(arr(st.options)) };
+    g.shuffled = g.shuffled && g.shuffled.id === id ? g.shuffled : { id, opts: shuffle(dedupeJumps(g, st)) };
     renderChoices();
+  }
+
+  // Перескок на іншу тему (хобі, графік, плани…) — кожен вид показуємо щонайбільше раз за співбесіду: повтор підміняємо іншим.
+  function dedupeJumps(g, st) {
+    const opts = arr(st.options); const here = new Set();
+    return opts.map((o) => {
+      if (!o.jump) return o;
+      if (!g.usedJumps.has(o.jump) && !here.has(o.jump)) { here.add(o.jump); g.usedJumps.add(o.jump); return o; }
+      const alt = arr(g.s.jumps).find((j) => !g.usedJumps.has(j.jump) && !here.has(j.jump)
+        && !(st.stage === 'future' && j.jump === 'future') && !opts.some((x) => x.jump === j.jump));
+      if (!alt) return null; // усі перескоки вже траплялися — краще два варіанти, ніж повтор
+      here.add(alt.jump); g.usedJumps.add(alt.jump);
+      return { ...o, text: alt.text, reply: alt.reply, feedback: alt.feedback, jump: alt.jump, points: Math.min(o.points, -1),
+        evidence: undefined, contra: undefined, values: undefined, covers: undefined };
+    }).filter(Boolean);
   }
 
   const SUGGEST_BTN = `<button class="link-btn" id="suggest">＋ Своє, влучніше питання</button>`;
@@ -441,6 +456,13 @@
     await sleep(350);
     if (o.reply) await candidateSays(o.reply, st.speaker);
     if (o.note) { await sleep(200); arr(o.note).forEach((n) => addNode('note', esc(n))); }
+    if (o.points <= -2) {
+      g.pressure += 1;
+      const nm = g.s.candidate?.name || 'Кандидат';
+      const msg = g.pressure === 2 ? `${nm} помітно напружується: відповідає коротше й обережніше.`
+        : g.pressure === 4 ? `${nm} уже насторожі: відповідає сухо й мінімально, щирості в розмові майже не лишилося.` : '';
+      if (msg) { await sleep(200); addNode('note', esc(msg)); g.log[g.log.length - 1].note = msg; }
+    }
     if (game !== g) return;
     g.waiting = false;
     if (o.next === 'end') { g.finished = true; g.stepId = 'end'; updateStages(); return showFinish(); }
@@ -702,6 +724,7 @@
         `${i + 1}. [${l.step || l.stage}] Я (${signed(l.points).trim()}): ${l.text}`,
         ...(l.reply ? [`   ${name}: ${l.reply}`] : []),
         ...(l.feedback ? [`   Підказка: ${l.feedback}`] : []),
+        ...(l.note ? [`   (${l.note})`] : []),
         '',
       ]),
     ].join('\n');
