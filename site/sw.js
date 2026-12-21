@@ -1,5 +1,5 @@
 // Офлайн-режим: спершу мережа (щоб нові сценарії з'являлися одразу), а якщо інтернету немає — кеш.
-const CACHE = 'interview-sim-v29';
+const CACHE = 'interview-sim-v31';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'data/scenarios.json', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
