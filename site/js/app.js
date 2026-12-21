@@ -170,8 +170,8 @@
         ${STAR_FLOW}
         <div class="section-title">Режим</div>
         <div class="mode">
-          <button data-mode="train" class="${mode === 'train' ? 'on' : ''}"><b>Тренування</b><span>Підказка і бали після кожного питання</span></button>
-          <button data-mode="exam" class="${mode === 'exam' ? 'on' : ''}"><b>Іспит</b><span>Як у житті: розбір лише в кінці</span></button>
+          <button data-mode="train" class="${mode === 'train' ? 'on' : ''}"><b>Тренування</b><span>Підказка і бали одразу</span></button>
+          <button data-mode="exam" class="${mode === 'exam' ? 'on' : ''}"><b>Іспит</b><span>Як у житті: розбір у кінці</span></button>
         </div>
         <button class="primary" data-start="${esc(s.id)}">Почати співбесіду</button>
       </main>`;
