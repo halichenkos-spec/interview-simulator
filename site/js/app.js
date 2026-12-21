@@ -214,16 +214,32 @@
   }
   // Свої звуки: покладіть файл site/sounds/send.mp3, reply.mp3 або pick.mp3 — він гратиме замість синтезованого.
   const SOUND_FILES = { send: 'sounds/send.mp3', reply: 'sounds/reply.mp3', pick: 'sounds/pick.mp3' };
-  const custom = {};
-  for (const [k, src] of Object.entries(SOUND_FILES)) {
-    if (FAST) break;
-    const au = new Audio(); au.preload = 'auto';
-    au.addEventListener('canplaythrough', () => { custom[k] = au; }, { once: true });
-    au.src = src;
+  const custom = {}; let customLoading = false;
+  // Файли декодуються в Web Audio при першому звуці (після дотику користувача) — так працює і на iPhone
+  function loadCustom() {
+    if (customLoading) return; customLoading = true;
+    for (const [k, src] of Object.entries(SOUND_FILES)) {
+      fetch(src).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+        .then((buf) => new Promise((ok, no) => actx.decodeAudioData(buf, ok, no)))
+        .then((ab) => { custom[k] = ab; }).catch(() => { /* файлу немає — синтезований звук */ });
+    }
   }
+  // Підготувати звуки заздалегідь, на першому дотику до екрана
+  if (!FAST) document.addEventListener('pointerdown', () => {
+    try { actx ||= new (window.AudioContext || window.webkitAudioContext)(); loadCustom(); } catch { /* */ }
+  }, { once: true });
   function sound(kind) {
     if (FAST || !soundOn()) return;
-    if (custom[kind]) { const a = custom[kind].cloneNode(); a.volume = 0.6; a.play().catch(() => {}); return; }
+    try {
+      actx ||= new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+      loadCustom();
+      if (custom[kind]) {
+        const src = actx.createBufferSource(); const gn = actx.createGain();
+        src.buffer = custom[kind]; gn.gain.value = 0.7; src.connect(gn).connect(actx.destination); src.start();
+        return;
+      }
+    } catch { return; }
     try {
       actx ||= new (window.AudioContext || window.webkitAudioContext)();
       if (actx.state === 'suspended') actx.resume();
