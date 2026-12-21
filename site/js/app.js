@@ -997,20 +997,16 @@
     flushOutbox();
     if (API_URL) recheck();
   }
-  // заставка: показується раз за сеанс, щонайменше ~1,8 с, щоб анімація встигла програтися
-  // Вступний звук на заставці. Браузер дозволяє звук лише після дотику, тож на першому відкритті він часто мовчить —
-  // тоді вступ звучить після входу за кодом.
-  if (!FAST && document.getElementById('splash') && soundOn()) {
-    try { const a = new Audio('sounds/intro.mp3'); a.volume = 0.7; a.play().catch(() => {}); } catch { /* */ }
-  }
-  function hideSplash() {
+  // Заставка: показується раз за сеанс і чекає дотику до «Почати». Браузер дозволяє звук лише після дотику,
+  // тож саме ця кнопка дає intro звучати щоразу.
+  const spGo = document.getElementById('spGo');
+  if (spGo) spGo.onclick = () => {
+    if (soundOn()) { try { const a = new Audio('sounds/intro.mp3'); a.volume = 0.7; a.play().catch(() => {}); } catch { /* */ } }
     const sp = document.getElementById('splash');
-    if (!sp) return;
     try { sessionStorage.setItem('jis.splash', '1'); } catch { /* приватний режим */ }
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const wait = Math.max(0, (calm ? 600 : 1800) - performance.now());
-    setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); }, wait);
-  }
+    sp.classList.add('out'); setTimeout(() => sp.remove(), 500);
+  };
+  function hideSplash() { /* заставка ховається кнопкою «Почати» */ }
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   }
