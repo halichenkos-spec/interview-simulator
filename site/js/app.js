@@ -235,7 +235,7 @@
     o.connect(gn).connect(actx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
   }
   // Свої звуки: покладіть файл site/sounds/send.mp3, reply.mp3 або pick.mp3 — він гратиме замість синтезованого.
-  const SOUND_FILES = { send: 'sounds/send.mp3', reply: 'sounds/reply.mp3', pick: 'sounds/pick.mp3', intro: 'sounds/intro.mp3', click: 'sounds/click.mp3', star: 'sounds/star.mp3' };
+  const SOUND_FILES = { send: 'sounds/send.mp3', reply: 'sounds/reply.mp3', pick: 'sounds/pick.mp3', intro: 'sounds/intro.mp3', click: 'sounds/click.mp3', star: 'sounds/star.mp3', door: 'sounds/door.mp3' };
   const custom = {}; let customLoading = false;
   // Файли декодуються в Web Audio при першому звуці (після дотику користувача) — так працює і на iPhone
   function loadCustom() {
@@ -956,7 +956,7 @@
       busy(true); err('');
       try {
         const r = await api({ action: 'verify', email, code: inp.value });
-        if (r.ok) { localStorage.setItem(LS_AUTH, JSON.stringify({ token: r.token, email: r.email, exp: r.exp })); playFile('intro'); return start(); }
+        if (r.ok) { localStorage.setItem(LS_AUTH, JSON.stringify({ token: r.token, email: r.email, exp: r.exp })); playFile('door'); return start(); }
         err((AUTH_ERR[r.error] || AUTH_ERR.server) + (r.left ? ` Залишилось спроб: ${r.left}.` : ''));
         if (r.error === 'expired' || r.error === 'not_allowed') setTimeout(() => renderLogin('email', email), 1800);
         inp.value = '';
