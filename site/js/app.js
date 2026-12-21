@@ -29,6 +29,12 @@
   const LOGO = `<svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="rgba(255,255,255,.12)"/><path d="M416 228c0-22-18-40-40-40h-6v66c0 38-31 68-68 68h-86v8c0 22 18 40 40 40h86l54 44v-44c11 0 20-9 20-20z" fill="#ffd24a"/><path d="M96 150c0-26 21-46 46-46h170c26 0 46 20 46 46v98c0 26-20 46-46 46H200l-62 50v-50h4c-25 0-46-20-46-46z" fill="#fff"/><circle class="d" cx="170" cy="200" r="16" fill="#0b3d6e"/><circle class="d" cx="227" cy="200" r="16" fill="#0b3d6e"/><circle class="d" cx="284" cy="200" r="16" fill="#0b3d6e"/></svg>`;
   const LS_RESULTS = 'jis.results.v1';
   const LS_MODE = 'jis.mode';
+  const LS_VOICE = 'jis.voice';
+  const LS_OUTBOX = 'jis.outbox';
+  // Адреса веб-застосунку Google Apps Script, що дописує рядки в Google Таблицю (див. docs/ГОЛОС_І_ТАБЛИЦЯ.md).
+  // Порожня — нічого не надсилається, записи чекають у черзі на телефоні.
+  const SHEET_URL = '';
+  const SESSION = Math.random().toString(36).slice(2, 10);
 
   const app = document.getElementById('app');
   let DATA = { scenarios: [] };
@@ -194,11 +200,20 @@
         <button class="icon-btn" id="quit" aria-label="Завершити">✕</button>
         ${avatarHtml(s, 'width:38px;height:38px;font-size:22px')}
         <h1>${esc(s.candidate.name)}<span class="sub" id="status">кандидат</span></h1>
+        <button class="icon-btn voice-tg${voiceOn() ? ' on' : ''}" id="voiceTg" aria-label="Голосовий режим" title="Голосовий режим">🎤</button>
         ${g.mode === 'train' ? `<span class="score-pill" id="score">${g.score}</span>` : ''}
       </header>
       <div class="stages" id="stages"></div>
       <div class="chat" id="chat" aria-live="polite"></div>
       <div class="choices" id="choices"></div>`;
+    document.getElementById('voiceTg').onclick = (e) => {
+      const on = !voiceOn();
+      localStorage.setItem(LS_VOICE, on ? '1' : '0');
+      e.currentTarget.classList.toggle('on', on);
+      stopListening();
+      toast(on ? 'Голосовий режим: промовляйте питання' : 'Режим кнопок');
+      if (!game.waiting && !game.finished) renderChoices();
+    };
     document.getElementById('quit').onclick = () => {
       if (confirm('Завершити співбесіду? Прогрес не збережеться.')) { game = null; go('#/'); }
     };
@@ -262,19 +277,40 @@
     }
     if (game !== g) return;
     g.shuffled = g.shuffled && g.shuffled.id === id ? g.shuffled : { id, opts: shuffle(arr(st.options)) };
-    const box = document.getElementById('choices'); if (!box) return;
-    box.innerHTML = `<div class="hint">Оберіть, що скажете кандидату</div>` +
-      g.shuffled.opts.map((o, i) => `<button class="choice" data-i="${i}">${esc(o.text)}</button>`).join('');
+    renderChoices();
+  }
+
+  const SUGGEST_BTN = `<button class="link-btn" id="suggest">＋ Своє, влучніше питання</button>`;
+  function renderChoices() {
+    const g = game; const box = document.getElementById('choices'); if (!box || !g || !g.shuffled) return;
+    if (!voiceOn()) {
+      box.innerHTML = `<div class="hint">Оберіть, що скажете кандидату</div>` +
+        g.shuffled.opts.map((o, i) => `<button class="choice" data-i="${i}">${esc(o.text)}</button>`).join('') + SUGGEST_BTN;
+    } else {
+      box.innerHTML = `<div class="hint">Промовте одне з питань — можна своїми словами</div>` +
+        g.shuffled.opts.map((o) => `<div class="choice ro">${esc(o.text)}</div>`).join('') +
+        `<div class="voice-bar">
+          ${SR ? `<button class="mic" id="mic" aria-label="Говорити">🎤</button>` : ''}
+          <form id="sayForm" class="say-form"><input id="sayInput" autocomplete="off" enterkeyhint="send"
+            placeholder="${SR ? 'або напишіть питання' : 'Скажіть через 🎤 на клавіатурі або напишіть'}"><button aria-label="Надіслати">➤</button></form>
+        </div>
+        <div class="heard" id="heard"></div>` + SUGGEST_BTN;
+      if (SR) document.getElementById('mic').onclick = toggleListening;
+      document.getElementById('sayForm').onsubmit = (e) => { e.preventDefault(); const v = document.getElementById('sayInput').value.trim(); if (v) handleSaid(v, 'text'); };
+    }
+    document.getElementById('suggest').onclick = openSuggest;
     box.scrollTop = 0;
     stickBottom();
   }
 
-  async function choose(i) {
+  async function choose(i, said) {
     const g = game; if (!g || g.waiting) return;
+    stopListening();
     const st = g.s.steps[g.stepId]; const o = g.shuffled.opts[i];
     g.waiting = true;
     document.getElementById('choices').innerHTML = '';
-    addNode('msg me', esc(o.text));
+    addNode('msg me', esc(said || o.text));
+    if (said) addNode('note heard-as', 'Зараховано як: «' + esc(o.text) + '»');
     g.score += o.points;
     if (o.decision) g.decision = { key: o.decision, text: o.text };
     const gained = [];
@@ -305,6 +341,150 @@
     g.waiting = false;
     if (o.next === 'end') { g.finished = true; g.stepId = 'end'; updateStages(); return showFinish(); }
     enterStep(o.next);
+  }
+
+  // ---------- голосовий режим ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const voiceOn = () => localStorage.getItem(LS_VOICE) === '1';
+  let rec = null;
+  function stopListening() { if (rec) { try { rec.abort(); } catch { /* */ } rec = null; } const m = document.getElementById('mic'); if (m) m.classList.remove('live'); }
+  function toggleListening() {
+    if (rec) return stopListening();
+    const heard = document.getElementById('heard'); const mic = document.getElementById('mic');
+    const r = new SR(); rec = r;
+    r.lang = 'uk-UA'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 3;
+    let finalText = ''; let alts = [];
+    mic.classList.add('live'); heard.textContent = 'Слухаю…';
+    r.onresult = (e) => {
+      let txt = '';
+      for (const res of e.results) txt += res[0].transcript;
+      heard.textContent = txt;
+      const last = e.results[e.results.length - 1];
+      if (last.isFinal) { finalText = txt; alts = [...last].map((a) => a.transcript); }
+    };
+    r.onerror = (e) => {
+      heard.textContent = e.error === 'not-allowed' || e.error === 'service-not-allowed'
+        ? 'Немає доступу до мікрофона. Дозвольте його в налаштуваннях браузера або напишіть питання.'
+        : e.error === 'no-speech' ? 'Нічого не почув. Натисніть 🎤 і говоріть.' : e.error === 'network' ? 'Розпізнаванню потрібен інтернет.' : 'Не вдалося розпізнати. Спробуйте ще раз.';
+    };
+    r.onend = () => {
+      if (rec !== r) return;
+      rec = null; mic.classList.remove('live');
+      if (finalText.trim()) handleSaid(finalText.trim(), 'voice', alts);
+      else if (heard.textContent === 'Слухаю…') heard.textContent = 'Нічого не почув. Натисніть 🎤 і говоріть.';
+    };
+    try { r.start(); } catch { rec = null; mic.classList.remove('live'); }
+  }
+
+  // Порівняння сказаного з варіантами: спільні «корені» слів (перші 5 літер), слова, що є в усіх варіантах, важать менше.
+  const STOP = new Set('і й та а але що як чи ви вас вам ваш ваша ваше ваші це цей ця ті той та там тут то так ну ось в у на з із зі до від по про для при за над під же б би не ні я ми ти він вона воно вони його її їх мене мені мій моя моє мої був була було були є бути буде якщо коли ще вже дуже теж також тому щоб або чому який яка яке які скажіть розкажіть будь ласка'.split(' '));
+  const stems = (t) => [...new Set(String(t).toLowerCase().replace(/[’'`ʼ]/g, '').replace(/[^a-zа-яіїєґ0-9]+/gi, ' ').split(' ')
+    .filter((w) => w.length > 1 && !STOP.has(w)).map((w) => w.slice(0, 5)))];
+  const near = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && a.slice(0, 4) === b.slice(0, 4));
+  function matchOptions(said, opts) {
+    const os = opts.map((o) => stems(o.text));
+    const df = (w) => os.filter((x) => x.includes(w)).length;
+    const ss = stems(said);
+    return os.map((ws, i) => {
+      if (!ws.length || !ss.length) return { i, score: 0 };
+      const wt = (w) => 1 / df(w);
+      const total = ws.reduce((a, w) => a + wt(w), 0);
+      const hit = ws.reduce((a, w) => a + (ss.some((x) => near(x, w)) ? wt(w) : 0), 0);
+      const used = ss.filter((x) => ws.some((w) => near(x, w))).length;
+      // частка слів варіанта, які прозвучали, і частка сказаного, що стосується варіанта
+      return { i, score: 0.7 * (hit / total) + 0.3 * (used / ss.length) };
+    }).sort((a, b) => b.score - a.score);
+  }
+
+  function handleSaid(text, via, alts) {
+    const g = game; if (!g || g.waiting) return;
+    const heard = document.getElementById('heard');
+    // з кількох варіантів розпізнавання беремо той, що найкраще збігається
+    let best = null;
+    for (const t of [text, ...arr(alts)]) { const m = matchOptions(t, g.shuffled.opts); if (!best || m[0].score > best.m[0].score) best = { t, m }; }
+    const [a, b] = best.m;
+    const sure = a.score >= 0.28 && a.score - (b ? b.score : 0) >= 0.08;
+    const entry = { type: via, said: text, score: Math.round(a.score * 100) / 100, sure };
+    if (sure) {
+      logVoice(entry, a.i);
+      return choose(a.i, text);
+    }
+    if (a.score >= 0.15) {
+      // двоє схожих — уточнюємо
+      heard.innerHTML = `«${esc(text)}»<br><b>Що саме ви мали на увазі?</b>` +
+        best.m.filter((x) => x.score >= 0.15).slice(0, 2).map((x) => `<button class="choice pick" data-pick="${x.i}">${esc(g.shuffled.opts[x.i].text)}</button>`).join('');
+      heard.querySelectorAll('[data-pick]').forEach((btn) => { btn.onclick = () => { const i = Number(btn.dataset.pick); logVoice({ ...entry, type: via + '+уточнення' }, i); choose(i, text); }; });
+      stickBottom();
+      return;
+    }
+    logVoice({ ...entry, type: via + ' (не розпізнано)' }, null);
+    heard.innerHTML = `«${esc(text)}»<br>Вибачте, не зрозумів. Спробуйте ближче до одного з варіантів — або запропонуйте це як своє питання нижче.`;
+    stickBottom();
+  }
+
+  // ---------- запис у Google Таблицю ----------
+  function stepContext() {
+    const g = game; const st = g.s.steps[g.stepId];
+    const lastCand = [...g.transcript].reverse().find((n) => n.classList.contains('cand'));
+    const opts = arr(st.options);
+    const best = opts.reduce((a, c) => (c.points + bestFrom(g.s, c.next) > a.points + bestFrom(g.s, a.next) ? c : a));
+    return {
+      scenario: g.s.id, candidate: g.s.candidate.name, step: g.stepId, stage: st.stage,
+      candidateSaid: lastCand ? lastCand.textContent.replace(/^\s+/, '') : '',
+      option1: opts[0]?.text || '', option2: opts[1]?.text || '', option3: opts[2]?.text || '', bestOption: best.text,
+    };
+  }
+  function logVoice(entry, i) {
+    const o = i == null ? null : game.shuffled.opts[i];
+    send({ ...stepContext(), ...entry, matched: o ? o.text : '', matchedPoints: o ? o.points : '' });
+  }
+  function send(row) {
+    const box = (() => { try { return JSON.parse(localStorage.getItem(LS_OUTBOX)) || []; } catch { return []; } })();
+    box.push({ ts: new Date().toISOString(), session: SESSION, mode: game ? game.mode : '', ...row });
+    try { localStorage.setItem(LS_OUTBOX, JSON.stringify(box.slice(-300))); } catch { /* немає місця */ }
+    flushOutbox();
+  }
+  let flushing = false;
+  async function flushOutbox() {
+    if (!SHEET_URL || flushing || !navigator.onLine) return;
+    let box; try { box = JSON.parse(localStorage.getItem(LS_OUTBOX)) || []; } catch { return; }
+    if (!box.length) return;
+    flushing = true;
+    try {
+      // text/plain — щоб браузер не робив попередній CORS-запит, який Apps Script не підтримує
+      await fetch(SHEET_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ rows: box }) });
+      const now = (() => { try { return JSON.parse(localStorage.getItem(LS_OUTBOX)) || []; } catch { return []; } })();
+      localStorage.setItem(LS_OUTBOX, JSON.stringify(now.slice(box.length)));
+    } catch { /* немає мережі — спробуємо пізніше */ }
+    flushing = false;
+  }
+  window.addEventListener('online', flushOutbox);
+
+  function openSuggest() {
+    const g = game; if (!g || g.waiting) return;
+    stopListening();
+    const heardEl = document.getElementById('heard');
+    const pre = heardEl && /^«/.test(heardEl.textContent) ? heardEl.textContent.match(/^«(.*?)»/)?.[1] || '' : '';
+    const box = document.getElementById('choices');
+    box.innerHTML = `<div class="suggest">
+      <b>Ваше питання на цьому кроці</b>
+      <div class="muted small">Ми збираємо питання керуючих і HR, щоб додати найвлучніші в тренажер.</div>
+      <textarea id="sgQ" rows="3" placeholder="Яке питання ви поставили б тут?">${esc(pre)}</textarea>
+      <textarea id="sgWhy" rows="2" placeholder="Чому воно краще? Яка відповідь — добрий чи тривожний знак? (необов'язково)"></textarea>
+      <select id="sgRole"><option value="">Хто ви? (необов'язково)</option><option>Керуючий магазину</option><option>Заступник керуючого</option><option>HR</option><option>DM / RSS</option><option>Інше</option></select>
+      <div class="row2"><button class="secondary" id="sgCancel">Скасувати</button><button class="primary" id="sgSend">Надіслати</button></div>
+    </div>`;
+    document.getElementById('sgCancel').onclick = renderChoices;
+    document.getElementById('sgSend').onclick = () => {
+      const q = document.getElementById('sgQ').value.trim();
+      if (q.length < 5) { toast('Напишіть питання'); return; }
+      send({ ...stepContext(), type: 'своє питання', said: q, comment: document.getElementById('sgWhy').value.trim(), role: document.getElementById('sgRole').value });
+      toast('Дякуємо! Ми опрацюємо вашу пропозицію');
+      renderChoices();
+      const h = document.getElementById('hint') || box.querySelector('.hint');
+      if (h) h.textContent = 'Щоб продовжити, оберіть найближчий варіант' + (voiceOn() ? ' — скажіть його' : '');
+    };
+    box.scrollTop = 0;
   }
 
   // найкращий можливий бал від кроку до кінця (для розбору «що було б влучніше»)
@@ -541,9 +721,10 @@
         <p>Кожну CJF перевіряють двічі: <b>доказом</b> (приклад успіху) і <b>контрадоказом</b> (провал, конфлікт, помилка — і що кандидат з цього виніс). CJF перевірено, лише коли обидва зібрано за STAR повністю.</p>
         <p><b>Пастки інтерв'юера:</b> «Дзеркало» — хочеться взяти схожого на себе; ореол — впевненість, освіта чи досвід затьмарюють факти; ярлики — «студентка», «блогерка», «стрибун» замість питань.</p>
         <p><b>Бали знімаються</b>, коли ви не дослухали, перескочили фазу, ставите закриті чи навідні питання, приймаєте «ми» замість «я» або «я б зробив» замість реального випадку, погоджуєтесь на відповідь без цифр, ставите недоречні особисті питання, піддаєтеся пасткам. Співбесіда в будь-якому разі йде далі — як у житті.</p>
+        <p><b>Голосовий режим (🎤 угорі під час співбесіди):</b> варіанти видно, але натиснути їх не можна — промовте питання вголос, можна своїми словами. Тренажер сам визначить, який варіант ви обрали. Якщо мікрофон не працює (буває на iPhone), напишіть питання або скористайтеся 🎤 на клавіатурі. Під варіантами є кнопка «＋ Своє, влучніше питання».</p>
         <p><b>Режими:</b> «Тренування» показує підказку і STAR після кожного питання, «Іспит» — лише фінальний розбір.</p>
         <p><b>Ярлик на телефоні:</b> Android (Chrome) — меню ⋮ → «Додати на головний екран». iPhone (Safari) — «Поділитися» → «На екран „Додому“».</p>
-        <p style="color:var(--muted);font-size:13px">Результати зберігаються лише на вашому телефоні. Дані нікуди не надсилаються.${DATA.builtAt ? ' Оновлення сценаріїв: ' + esc(fmtDate(DATA.builtAt)) + '.' : ''}</p>
+        <p style="color:var(--muted);font-size:13px">Результати зберігаються лише на вашому телефоні. Анонімно надсилаються лише питання, сказані в голосовому режимі, і ваші пропозиції питань — щоб покращувати тренажер. Розпізнавання голосу робить браузер (потрібен інтернет).${DATA.builtAt ? ' Оновлення сценаріїв: ' + esc(fmtDate(DATA.builtAt)) + '.' : ''}</p>
       </div></main>`;
   }
 
@@ -574,6 +755,7 @@
     }
     route();
     hideSplash();
+    flushOutbox();
   }
   // заставка: показується раз за сеанс, щонайменше ~1,8 с, щоб анімація встигла програтися
   function hideSplash() {
