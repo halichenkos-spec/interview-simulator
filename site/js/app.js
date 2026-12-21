@@ -188,7 +188,6 @@
     const run = () => {
       if (started || !flow.isConnected) return; started = true;
       flow.classList.remove('wait'); flow.classList.add('go');
-      [0, 1, 2, 3].forEach((i) => setTimeout(() => flow.isConnected && sound('tick', i), 500 + i * 380));
       // наприкінці S-T-A-R разом — одне легке збільшення і звук sounds/star.mp3 (якщо файл є)
       setTimeout(() => { if (!flow.isConnected) return; flow.classList.add('pulse'); playFile('star'); }, 500 + 4 * 380 + 250);
     };
