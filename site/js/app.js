@@ -31,9 +31,11 @@
   const LS_MODE = 'jis.mode';
   const LS_VOICE = 'jis.voice';
   const LS_OUTBOX = 'jis.outbox';
-  // Адреса веб-застосунку Google Apps Script, що дописує рядки в Google Таблицю (див. docs/ГОЛОС_І_ТАБЛИЦЯ.md).
-  // Порожня — нічого не надсилається, записи чекають у черзі на телефоні.
-  const SHEET_URL = '';
+  const LS_AUTH = 'jis.auth';
+  // Адреса веб-застосунку Google Apps Script (tools/google-sheet.gs): вхід за кодом з пошти + запис питань у таблицю.
+  // Див. docs/ВХІД_ЗА_КОДОМ.md і docs/ГОЛОС_І_ТАБЛИЦЯ.md.
+  // Порожня — вхід вимкнено (тренажер відкритий), записи питань чекають у черзі на телефоні.
+  const API_URL = 'https://script.google.com/macros/s/AKfycbxhFQxdfkEjWeL2bUjvwCSk5yBjG2igzxFaKnqd8EtibCkG-UhhMFwe40mHvYxYCm5K/exec';
   const SESSION = Math.random().toString(36).slice(2, 10);
 
   const app = document.getElementById('app');
@@ -446,13 +448,13 @@
   }
   let flushing = false;
   async function flushOutbox() {
-    if (!SHEET_URL || flushing || !navigator.onLine) return;
+    if (!API_URL || flushing || !navigator.onLine) return;
     let box; try { box = JSON.parse(localStorage.getItem(LS_OUTBOX)) || []; } catch { return; }
     if (!box.length) return;
     flushing = true;
     try {
       // text/plain — щоб браузер не робив попередній CORS-запит, який Apps Script не підтримує
-      await fetch(SHEET_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ rows: box }) });
+      await fetch(API_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ rows: box, token: auth()?.token }) });
       const now = (() => { try { return JSON.parse(localStorage.getItem(LS_OUTBOX)) || []; } catch { return []; } })();
       localStorage.setItem(LS_OUTBOX, JSON.stringify(now.slice(box.length)));
     } catch { /* немає мережі — спробуємо пізніше */ }
@@ -724,13 +726,15 @@
         <p><b>Голосовий режим (🎤 угорі під час співбесіди):</b> варіанти видно, але натиснути їх не можна — промовте питання вголос, можна своїми словами. Тренажер сам визначить, який варіант ви обрали. Якщо мікрофон не працює (буває на iPhone), напишіть питання або скористайтеся 🎤 на клавіатурі. Під варіантами є кнопка «＋ Своє, влучніше питання».</p>
         <p><b>Режими:</b> «Тренування» показує підказку і STAR після кожного питання, «Іспит» — лише фінальний розбір.</p>
         <p><b>Ярлик на телефоні:</b> Android (Chrome) — меню ⋮ → «Додати на головний екран». iPhone (Safari) — «Поділитися» → «На екран „Додому“».</p>
-        <p style="color:var(--muted);font-size:13px">Результати зберігаються лише на вашому телефоні. Анонімно надсилаються лише питання, сказані в голосовому режимі, і ваші пропозиції питань — щоб покращувати тренажер. Розпізнавання голосу робить браузер (потрібен інтернет).${DATA.builtAt ? ' Оновлення сценаріїв: ' + esc(fmtDate(DATA.builtAt)) + '.' : ''}</p>
+        ${auth() ? `<p style="color:var(--muted);font-size:13px">Ви увійшли як <b>${esc(auth().email)}</b>. <button class="link-btn" data-logout="1">Вийти</button></p>` : ''}
+        <p style="color:var(--muted);font-size:13px">Результати зберігаються лише на вашому телефоні. Надсилаються лише питання, сказані в голосовому режимі, і ваші пропозиції питань${auth() ? ' (разом з вашою робочою поштою)' : ''} — щоб покращувати тренажер. Розпізнавання голосу робить браузер (потрібен інтернет).${DATA.builtAt ? ' Оновлення сценаріїв: ' + esc(fmtDate(DATA.builtAt)) + '.' : ''}</p>
       </div></main>`;
   }
 
   // ---------- обробка натискань ----------
   app.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.logout) return logout();
     if (b.dataset.go) return go(b.dataset.go);
     if (b.dataset.filter) { filter = b.dataset.filter; return renderHome(); }
     if (b.dataset.mode) {
@@ -743,8 +747,93 @@
     if (b.dataset.i != null) return choose(Number(b.dataset.i));
   });
 
+  // ---------- вхід за кодом з пошти ----------
+  const auth = () => { try { const a = JSON.parse(localStorage.getItem(LS_AUTH)); return a && a.token && a.exp > Date.now() ? a : null; } catch { return null; } };
+  async function api(body) {
+    // text/plain — щоб браузер не робив попередній CORS-запит, який Apps Script не підтримує
+    const res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+    return res.json();
+  }
+  const AUTH_ERR = {
+    not_allowed: 'Ця пошта не має доступу. Використайте робочу пошту JYSK.',
+    too_soon: 'Код уже надіслано. Новий можна отримати за хвилину.',
+    too_many: 'Забагато спроб на сьогодні. Спробуйте завтра.',
+    quota: 'Сервіс тимчасово перевантажений. Спробуйте пізніше.',
+    wrong_code: 'Невірний код.',
+    expired: 'Код застарів. Отримайте новий.',
+    bad_request: 'Щось пішло не так. Оновіть сторінку.',
+    server: 'Щось пішло не так. Спробуйте ще раз.',
+  };
+  function logout() { localStorage.removeItem(LS_AUTH); location.hash = ''; renderLogin(); }
+  // Перевірка в фоні: якщо людину прибрали зі списку доступу — вихід. Без інтернету працює далі.
+  async function recheck() {
+    const a = auth(); if (!a || !navigator.onLine) return;
+    try { const r = await api({ action: 'check', token: a.token }); if (r && r.ok === false) logout(); } catch { /* офлайн */ }
+  }
+  function renderLogin(step = 'email', email = '') {
+    hideSplash();
+    app.innerHTML = `
+      <header class="top">${LOGO}<h1>Тренажер співбесід<span class="sub">для керуючих магазинів</span></h1></header>
+      <main class="scroll"><form class="login" id="login" novalidate>
+        <h2>Вхід</h2>
+        ${step === 'email' ? `
+          <p>Введіть робочу пошту — надішлемо 4-значний код.</p>
+          <input id="l-email" type="email" inputmode="email" autocomplete="email" placeholder="name@jysk.com" value="${esc(email)}" required>
+          <button class="primary" type="submit">Отримати код</button>` : `
+          <p>Код надіслано на <b>${esc(email)}</b>. Перевірте також «Спам».</p>
+          <input id="l-code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="4" pattern="[0-9]{4}" placeholder="••••" required>
+          <button class="primary" type="submit">Увійти</button>
+          <div class="row2"><button class="link-btn" type="button" id="l-back">Інша пошта</button><button class="link-btn" type="button" id="l-again">Надіслати ще раз</button></div>`}
+        <p class="l-err" id="l-err" role="alert"></p>
+        <p class="l-note">Вхід запам'ятовується на цьому телефоні на 30 днів.</p>
+      </form></main>`;
+    const form = document.getElementById('login');
+    const err = (t) => { document.getElementById('l-err').textContent = t || ''; };
+    const busy = (on) => form.querySelectorAll('button').forEach((b) => { b.disabled = on; });
+    const sendCode = async (to) => {
+      busy(true); err('');
+      try {
+        const r = await api({ action: 'send_code', email: to });
+        if (r.ok || r.error === 'too_soon') return renderLogin('code', to);
+        err(AUTH_ERR[r.error] || AUTH_ERR.server);
+      } catch { err('Немає зв\'язку. Перевірте інтернет.'); }
+      busy(false);
+    };
+    if (step === 'email') {
+      const inp = document.getElementById('l-email'); inp.focus();
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        const v = inp.value.trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return err('Перевірте адресу пошти.');
+        sendCode(v);
+      };
+      return;
+    }
+    const inp = document.getElementById('l-code'); inp.focus();
+    inp.oninput = () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 4); if (inp.value.length === 4) form.requestSubmit(); };
+    document.getElementById('l-back').onclick = () => renderLogin('email', email);
+    document.getElementById('l-again').onclick = () => sendCode(email);
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (inp.value.length !== 4) return err('Введіть 4 цифри з листа.');
+      busy(true); err('');
+      try {
+        const r = await api({ action: 'verify', email, code: inp.value });
+        if (r.ok) { localStorage.setItem(LS_AUTH, JSON.stringify({ token: r.token, email: r.email, exp: r.exp })); return start(); }
+        err((AUTH_ERR[r.error] || AUTH_ERR.server) + (r.left ? ` Залишилось спроб: ${r.left}.` : ''));
+        if (r.error === 'expired' || r.error === 'not_allowed') setTimeout(() => renderLogin('email', email), 1800);
+        inp.value = '';
+      } catch { err('Немає зв\'язку. Перевірте інтернет.'); }
+      busy(false);
+    };
+  }
+
   // ---------- старт ----------
   async function init() {
+    if (API_URL && !auth()) return renderLogin();
+    start();
+  }
+  async function start() {
     try {
       const res = await fetch('data/scenarios.json', { cache: 'no-cache' });
       if (!res.ok) throw new Error(res.status);
@@ -756,6 +845,7 @@
     route();
     hideSplash();
     flushOutbox();
+    if (API_URL) recheck();
   }
   // заставка: показується раз за сеанс, щонайменше ~1,8 с, щоб анімація встигла програтися
   function hideSplash() {
