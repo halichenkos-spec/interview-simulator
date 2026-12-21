@@ -51,12 +51,11 @@ start: prep
 #   cjf     — перевірка CJF за STAR: доказ (evidence) і контрадоказ (contra)
 #   future  — Майбутнє: очікування, амбіції, розвиток
 #   ending  — особисте, питання кандидата, наступні кроки
-#   after   — після співбесіди: ваш висновок про кандидата (CJF, ризики) і рішення
 # (старі назви intro/career/potential/personal/close теж приймаються)
 #
 # КРОК: stage, необов'язкові note (системне повідомлення) і say (фраза кандидата), рівно 3 options.
 # ВАРІАНТ (option):
-#   text     — що каже або робить керуючий
+#   text     — що каже або робить керуючий/керуюча (без «я керуючий», «я зрозумів» — пишіть нейтрально: «я керую цим магазином»)
 #   points   — +2 відмінно, +1 добре, 0 нейтрально, -1 помилка, -2/-3 груба помилка
 #   feedback — пояснення наставника (видно в «Тренуванні» і в підсумку)
 #   evidence — елементи STAR доказу успіху: { result: [S, T] }
@@ -64,8 +63,7 @@ start: prep
 #              CJF перевірено, коли і доказ, і контрадоказ зібрано повністю (S, T, A, R)
 #   reply    — відповідь кандидата (рядок або список повідомлень)
 #   speaker  — (на рівні кроку) хто говорить замість кандидата, напр. "Сергій, колишній керівник"
-#   note     — системне повідомлення (що сталося далі); на етапах prep/after можна без reply
-#   decision — invite | reject | more_info — позначає рішення щодо кандидата
+#   note     — системне повідомлення (що сталося далі); на етапі prep можна без reply
 #   next     — id наступного кроку або end
 steps:
   prep:
@@ -122,12 +120,12 @@ steps:
         points: -1
         feedback: "Закрите питання."
         reply: "Так."
-        next: after_decision
+        next: end
       - text: "Яким є план вашого магазину?"
         points: 0
         feedback: "Контекст, не доказ."
         reply: "…"
-        next: after_decision
+        next: end
 
   cjf_result_a:
     stage: cjf
@@ -137,39 +135,20 @@ steps:
         evidence: { result: [A, R] }
         feedback: "…"
         reply: "Конкретні дії і цифри."
-        next: after_decision
+        next: end
       - text: "Чудово, командна робота!"
         points: -1
         feedback: "Прийняли «ми» замість «я»."
         reply: "…"
-        next: after_decision
+        next: end
       - text: "Зрозуміло, далі."
         points: -1
         feedback: "Не дотиснули."
         reply: "…"
-        next: after_decision
-
-  after_decision:
-    stage: after
-    note: "Ваше рішення щодо кандидата?"
-    options:
-      - text: "Запросити на наступний етап."
-        points: 2
-        decision: invite
-        feedback: "…"
-        next: end
-      - text: "Відмовити."
-        points: -2
-        decision: reject
-        feedback: "…"
-        next: end
-      - text: "Зібрати більше фактів."
-        points: -1
-        decision: more_info
-        feedback: "…"
         next: end
 
-# Правильне рішення (correct: invite | reject | more_info) і пояснення для підсумку.
+# Хто цей кандидат насправді (correct: invite | reject | more_info) — пояснення видно в підсумку.
+# Гравець рішення не обирає: співбесіда закінчується наступними кроками, далі — розбір питань.
 verdict:
   correct: invite
   explanation: >-

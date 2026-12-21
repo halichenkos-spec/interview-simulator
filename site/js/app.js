@@ -11,7 +11,6 @@
     { id: 'cjf', short: 'CJF', long: 'Минуле: CJF і цінності JYSK за STAR — доказ і контрадоказ' },
     { id: 'future', short: 'Майбутнє', long: 'Майбутнє: очікування, амбіції, розвиток' },
     { id: 'ending', short: 'Фінал', long: 'Особисте, питання кандидата і наступні кроки' },
-    { id: 'after', short: 'Після', long: 'Після співбесіди: ваш висновок і рішення' },
   ];
   const STAR = [
     { k: 'S', t: 'Ситуація' }, { k: 'T', t: 'Завдання' }, { k: 'A', t: 'Дії самого кандидата' }, { k: 'R', t: 'Результат у цифрах і висновки' },
@@ -21,11 +20,6 @@
     { id: 'colleague', t: 'Колега', d: 'готовий допомогти, поважає колег, гнучкий, відкритий і чесний, позитивний' },
     { id: 'spirit', t: 'Командний дух', d: 'відданий, лояльний, готовий співпрацювати, висловлює думку, представник JYSK' },
   ];
-  const DECISIONS = {
-    invite: 'Запросити на наступний етап',
-    reject: 'Відмовити',
-    more_info: 'Зібрати більше фактів',
-  };
   const LOGO = `<svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="rgba(255,255,255,.12)"/><path d="M416 228c0-22-18-40-40-40h-6v66c0 38-31 68-68 68h-86v8c0 22 18 40 40 40h86l54 44v-44c11 0 20-9 20-20z" fill="#ffd24a"/><path d="M96 150c0-26 21-46 46-46h170c26 0 46 20 46 46v98c0 26-20 46-46 46H200l-62 50v-50h4c-25 0-46-20-46-46z" fill="#fff"/><circle class="d" cx="170" cy="200" r="16" fill="#0b3d6e"/><circle class="d" cx="227" cy="200" r="16" fill="#0b3d6e"/><circle class="d" cx="284" cy="200" r="16" fill="#0b3d6e"/></svg>`;
   const LS_RESULTS = 'jis.results.v1';
   const LS_MODE = 'jis.mode';
@@ -178,7 +172,7 @@
     const s = byId(id);
     game = {
       s, mode: localStorage.getItem(LS_MODE) || 'train',
-      stepId: s.start, score: 0, log: [], evidence: { proof: {}, contra: {} }, evidenceBy: {}, values: {}, decision: null, stagesSeen: new Set(),
+      stepId: s.start, score: 0, log: [], evidence: { proof: {}, contra: {} }, evidenceBy: {}, values: {}, stagesSeen: new Set(),
       transcript: [], waiting: false, finished: false, startedAt: Date.now(),
     };
     go('#/play');
@@ -310,11 +304,14 @@
     stopListening();
     const st = g.s.steps[g.stepId]; const o = g.shuffled.opts[i];
     g.waiting = true;
-    document.getElementById('choices').innerHTML = '';
+    // обраний варіант коротко блимає зеленим — так видно, що саме зараховано, без зайвих плашок у чаті
+    const box = document.getElementById('choices');
+    const el = box && [...box.querySelectorAll('.choice:not(.pick)')][i];
+    if (el) { box.classList.add('locked'); el.classList.add('picked'); await sleep(700); }
+    if (game !== g) return;
+    if (box) { box.classList.remove('locked'); box.innerHTML = ''; }
     addNode('msg me', esc(said || o.text));
-    if (said) addNode('note heard-as', 'Зараховано як: «' + esc(o.text) + '»');
     g.score += o.points;
-    if (o.decision) g.decision = { key: o.decision, text: o.text };
     const gained = [];
     for (const kind of KINDS) for (const [rid, letters] of Object.entries((kind.k === 'proof' ? o.evidence : o.contra) || {})) {
       const have = (g.evidence[kind.k][rid] ||= []);
@@ -473,7 +470,7 @@
       <div class="muted small">Ми збираємо питання керуючих і HR, щоб додати найвлучніші в тренажер.</div>
       <textarea id="sgQ" rows="3" placeholder="Яке питання ви поставили б тут?">${esc(pre)}</textarea>
       <textarea id="sgWhy" rows="2" placeholder="Чому воно краще? Яка відповідь — добрий чи тривожний знак? (необов'язково)"></textarea>
-      <select id="sgRole"><option value="">Хто ви? (необов'язково)</option><option>Керуючий магазину</option><option>Заступник керуючого</option><option>HR</option><option>DM / RSS</option><option>Інше</option></select>
+      <select id="sgRole"><option value="">Хто ви? (необов'язково)</option><option>Керуючий / керуюча магазину</option><option>Заступник / заступниця керуючого</option><option>HR</option><option>DM / RSS</option><option>Інше</option></select>
       <div class="row2"><button class="secondary" id="sgCancel">Скасувати</button><button class="primary" id="sgSend">Надіслати</button></div>
     </div>`;
     document.getElementById('sgCancel').onclick = renderChoices;
@@ -505,7 +502,6 @@
 
   function finish() {
     const g = game; const s = g.s;
-    const decision = g.decision?.key || null;
     const reqs = arr(s.requirements);
     const coveredCount = reqs.filter((r) => isProven(g.evidence, r.id)).length;
     const stageScores = {};
@@ -514,8 +510,7 @@
       id: s.id, title: s.title, date: new Date().toISOString(), mode: g.mode,
       score: g.score, max: s.maxScore, pct: pct(g.score, s.maxScore),
       evidence: g.evidence, evidenceBy: g.evidenceBy, values: g.values, coveredCount, total: reqs.length, stageScores,
-      decision, decisionText: g.decision?.text || null,
-      decisionOk: s.verdict ? decision === s.verdict.correct : null, log: g.log,
+      log: g.log,
       minutes: Math.max(1, Math.round((Date.now() - g.startedAt) / 60000)),
     };
     saveResult({ ...result, log: undefined, evidenceBy: undefined, values: undefined });
@@ -576,13 +571,7 @@
         <div class="section-title">Цінності JYSK</div>
         ${VALUES.map((v) => { const got = (r.values || {})[v.id]; return `<div class="cov ${got ? 'ok' : 'miss'}"><div class="row"><span class="ico">${got ? '✔' : '✘'}</span><div><b>${v.t}</b> — ${got ? 'перевірено' : 'не перевірено'}<div class="note">${got ? `«${esc(got.text)}»` : esc(v.d)}</div></div></div></div>`; }).join('')}
 
-        ${s.verdict ? `<div class="section-title">Рішення щодо кандидата</div>
-        <div class="verdict">
-          <div class="your">${r.decisionOk ? '✔' : '✘'} Ваше рішення: ${esc(r.decisionText || 'не прийнято')}</div>
-          ${r.decisionOk ? '' : `<div class="your">Правильно: ${esc(DECISIONS[s.verdict.correct])}</div>`}
-          ${esc(s.verdict.explanation || '')}
-        </div>` : ''}
-        ${s.brief ? `<div class="section-title">Хто це був</div><div class="verdict">${esc(s.brief)}</div>` : ''}
+        ${s.brief || s.verdict?.explanation ? `<div class="section-title">Хто це був</div><div class="verdict">${s.brief ? `<p>${esc(s.brief)}</p>` : ''}${s.verdict?.explanation ? `<p>${esc(s.verdict.explanation)}</p>` : ''}</div>` : ''}
 
         <div class="section-title">Бали за етапами</div>
         <div class="stage-sum">${scenarioStages(s).map((st) => `<div><b>${r.stageScores[st.id] != null ? signed(r.stageScores[st.id]) : '—'}</b>${st.short}</div>`).join('')}</div>
@@ -615,7 +604,7 @@
     const avail = new Set(Object.values(s.steps).flatMap((x) => arr(x.options).flatMap((o) => arr(o.values))));
     for (const v of VALUES) if (avail.has(v.id) && !(r.values || {})[v.id]) gaps.push(`Цінність «${v.t}» не перевірили`);
     const lostTotal = r.max - r.score;
-    return { errors, weak, gaps, lostTotal, st, decisionWrong: s.verdict && !r.decisionOk };
+    return { errors, weak, gaps, lostTotal, st };
   }
   function reviewItem(l, st) {
     return `<div class="log-item ${tone(l.points)}"><span class="p">${signed(l.points)}</span>
@@ -625,7 +614,7 @@
   }
   function selfHtml(r, s) {
     const v = selfReview(r, s);
-    if (!v.lostTotal && !v.gaps.length && !v.decisionWrong)
+    if (!v.lostTotal && !v.gaps.length)
       return `<div class="verdict self"><div class="your">✔ Якісно проведена співбесіда</div>Усі CJF перевірені доказом і контрадоказом, цінності охоплені, жодного втраченого бала. Спробуйте режим «Іспит» або інший сценарій.</div>`;
     return `<div class="verdict self">
         <div class="your">${v.lostTotal ? `Чому не 100%: втрачено ${v.lostTotal} ${plural(v.lostTotal, 'бал', 'бали', 'балів')}` : 'Бали — 100%, але є що доперевірити'}</div>
@@ -633,16 +622,15 @@
           ${v.errors.length ? `<li>Помилок: <b>${v.errors.length}</b> — не звернули увагу на сигнал, збили розмову або поспішили з висновком.</li>` : ''}
           ${v.weak.length ? `<li>Невлучних або слабких питань: <b>${v.weak.length}</b> — питання було, але не найсильніше.</li>` : ''}
           ${v.gaps.length ? `<li>Лишилося неперевіреним: <b>${v.gaps.length}</b>.</li>` : ''}
-          ${v.decisionWrong ? `<li>Рішення щодо кандидата не збіглося з фактами.</li>` : ''}
         </ul></div>
       ${v.errors.length ? `<div class="sub-title">Помилки</div>${v.errors.map((l) => reviewItem(l, v.st)).join('')}` : ''}
       ${v.weak.length ? `<div class="sub-title">Невлучні або слабкі питання</div>${v.weak.map((l) => reviewItem(l, v.st)).join('')}` : ''}
       ${v.gaps.length ? `<div class="sub-title">Що лишилося неперевіреним</div><div class="verdict self"><ul>${v.gaps.map((g) => `<li>${esc(g)}</li>`).join('')}</ul></div>` : ''}
       <div class="sub-title">Питання до себе</div>
       <div class="verdict self"><ul>
-        <li>Який сигнал кандидата я пропустив і чому?</li>
-        <li>Де я прийняв загальну відповідь чи «ми» замість конкретного прикладу?</li>
-        <li>Що я спитаю інакше на наступній реальній співбесіді?</li>
+        <li>Який сигнал кандидата лишився поза увагою і чому?</li>
+        <li>Де загальна відповідь чи «ми» пройшли замість конкретного прикладу?</li>
+        <li>Що спитаю інакше на наступній реальній співбесіді?</li>
       </ul></div>`;
   }
   function logItem(l) {
@@ -657,7 +645,6 @@
       `Результат: ${r.pct}% (${r.score} з ${r.max}), режим: ${r.mode === 'exam' ? 'іспит' : 'тренування'}`,
       `CJF перевірено за STAR: ${r.coveredCount} з ${r.total}`,
       ...reqs.map((q) => `${isProven(r.evidence, q.id) ? '✔' : anyOf(r.evidence, q.id) ? '◐' : '✘'} ${q.title} ` + KINDS.map((kd) => { const h = starOf(r.evidence, kd.k, q.id); return `${kd.t.toLowerCase()} [${STAR.map((x) => (h.has(x.k) ? x.k : '·')).join('')}]`; }).join(' ')),
-      s.verdict ? `Рішення: ${r.decisionText || '—'} ${r.decisionOk ? '✔' : '✘'}` : '',
       ...(() => { const v = selfReview(r, s); return [
         '', `Самоаналіз: втрачено ${v.lostTotal} б.`,
         ...v.errors.map((l) => `  ✘ ${l.text}${l.better ? ` → влучніше: ${l.better.text}` : ''}`),
@@ -681,7 +668,7 @@
       </header>
       <main class="scroll">
         ${rs.length ? rs.map((r) => `<div class="card"><div class="body"><div class="t">${esc(r.title)}</div>
-          <div class="m">${fmtDate(r.date)} · ${r.mode === 'exam' ? 'іспит' : 'тренування'} · CJF ${r.coveredCount}/${r.total}${r.decisionOk == null ? '' : r.decisionOk ? ' · рішення ✔' : ' · рішення ✘'}</div></div>
+          <div class="m">${fmtDate(r.date)} · ${r.mode === 'exam' ? 'іспит' : 'тренування'} · CJF ${r.coveredCount}/${r.total}</div></div>
           <span class="badge ${r.pct >= 80 ? 'good' : ''}">${r.pct}%</span></div>`).join('')
         : '<div class="empty">Ще немає пройдених співбесід</div>'}
         ${rs.length ? '<button class="secondary" id="clear">Очистити історію</button>' : ''}
@@ -717,7 +704,7 @@
         <p><b>Мета:</b> допомогти керуючим, передусім новим, знаходити продавців-консультантів з потенціалом — тих, хто хоче рости і в майбутньому може стати талантом. Тому у фазі «Майбутнє» завжди перевіряйте, чи хоче кандидат розвиватися.</p>
         <p><b>Складність кандидатів:</b> ${LEVELS.map((l) => `<b>${l.t.split(' ')[0].toLowerCase()}</b> — ${l.d.charAt(0).toLowerCase() + l.d.slice(1)}`).join(' ')}</p>
         <p><b>Принцип:</b> рішення про кандидата — лише на основі фактів і конкретних доказів, а не інтуїції. Customer First: кандидат, навіть після відмови, залишається нашим клієнтом.</p>
-        <p><b>Фази інтерв'ю:</b> співбесіда в грі починається одразу з привітання; резюме — коротка довідка перед стартом. Сьогодення (контакт, коротко про JYSK, чому в пошуку зараз) → Минуле (кар'єрний шлях за хронологією) → CJF → Майбутнє → Особисте, питання кандидата і наступні кроки → після співбесіди: ваш висновок і рішення. У кінці — самоаналіз: помилки, невлучні питання і що лишилося неперевіреним.</p>
+        <p><b>Фази інтерв'ю:</b> співбесіда в грі починається одразу з привітання; резюме — коротка довідка перед стартом. Сьогодення (контакт, коротко про JYSK, чому в пошуку зараз) → Минуле (кар'єрний шлях за хронологією) → CJF → Майбутнє → Особисте, питання кандидата і наступні кроки. У кінці — розбір: які питання були помилкою, що варто було спитати замість них і що лишилося неперевіреним.</p>
         <p><b>STAR — для кожної критичної вимоги (CJF):</b></p>
         <ul><li><b>S</b> — конкретна ситуація в минулому;</li><li><b>T</b> — завдання чи проблема;</li><li><b>A</b> — дії саме кандидата («я», а не «ми»);</li><li><b>R</b> — вимірюваний результат і висновки.</li></ul>
         <p>Кожну CJF перевіряють двічі: <b>доказом</b> (приклад успіху) і <b>контрадоказом</b> (провал, конфлікт, помилка — і що кандидат з цього виніс). CJF перевірено, лише коли обидва зібрано за STAR повністю.</p>
