@@ -242,6 +242,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sp-logo .d:nth-child(4) { animation-delay: 1s; }
 .sp-title { font-size: 24px; font-weight: 750; letter-spacing: .01em; animation: sp-up .5s ease .65s both; }
 .sp-sub { font-size: 15px; opacity: .75; animation: sp-up .5s ease .8s both; }
+.sp-go {
+  margin-top: 34px; min-width: 180px; padding: 14px 28px; border: 0; border-radius: 999px;
+  background: #ffd24a; color: var(--brand); font: inherit; font-size: 17px; font-weight: 700; cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0,0,0,.18); animation: sp-up .5s ease 1.1s both;
+}
+.sp-go:active { transform: scale(.97); }
 @keyframes sp-pop { from { transform: scale(.3) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes sp-slide { from { transform: translate(40%, 40%) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes sp-type { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-35%); } }

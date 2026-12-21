@@ -396,15 +396,19 @@
   }
 
   // Після тиску кандидат закривається і лишається таким до кінця: з 2-го жорсткого питання слабкі питання
-  // отримують одне сухе речення, з 4-го — і на сильні він відповідає коротко (два речення).
+  // отримують одне сухе речення (власне питання кандидата лишається), з 4-го — і на сильні без захвату.
   function guarded(o, p) {
     if (!o.reply || p < 2) return o.reply;
     const weak = o.points <= 0 || !!o.jump;
     if (!weak && p < 4) return o.reply;
     let t = arr(o.reply).join(' ').replace(/\s*\p{Extended_Pictographic}/gu, '');
-    const parts = t.split(/(?<=[^.]\.|[!?])\s+(?=[А-ЯІЇЄҐA-Z«])/);
-    t = parts.slice(0, weak ? 1 : 2).join(' ');
-    if (weak) t = t.replace(/,\s*(але|бо)\s.*$/u, '.');
+    // на сильні питання відповідає повністю, лише без захвату: наступні варіанти можуть спиратися на будь-яку деталь
+    if (weak) {
+      // одне сухе речення, але власне питання кандидата лишається: на нього відповідає наступний крок
+      const parts = t.split(/(?<=[^.]\.|[!?])\s+(?=[А-ЯІЇЄҐA-Z«])/);
+      const first = parts[0].replace(/,\s*(але|бо)\s.*$/u, '.');
+      t = [first, ...parts.slice(1).filter((x) => /\?$|питання/.test(x))].join(' ');
+    }
     return t.replace(/!/g, '.').replace(/\?\./g, '?');
   }
 
@@ -997,20 +1001,16 @@
     flushOutbox();
     if (API_URL) recheck();
   }
-  // заставка: показується раз за сеанс, щонайменше ~1,8 с, щоб анімація встигла програтися
-  // Вступний звук на заставці. Браузер дозволяє звук лише після дотику, тож на першому відкритті він часто мовчить —
-  // тоді вступ звучить після входу за кодом.
-  if (!FAST && document.getElementById('splash') && soundOn()) {
-    try { const a = new Audio('sounds/intro.mp3'); a.volume = 0.7; a.play().catch(() => {}); } catch { /* */ }
-  }
-  function hideSplash() {
+  // Заставка: показується раз за сеанс і чекає дотику до «Почати». Браузер дозволяє звук лише після дотику,
+  // тож саме ця кнопка дає intro звучати щоразу.
+  const spGo = document.getElementById('spGo');
+  if (spGo) spGo.onclick = () => {
+    if (soundOn()) { try { const a = new Audio('sounds/intro.mp3'); a.volume = 0.7; a.play().catch(() => {}); } catch { /* */ } }
     const sp = document.getElementById('splash');
-    if (!sp) return;
     try { sessionStorage.setItem('jis.splash', '1'); } catch { /* приватний режим */ }
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const wait = Math.max(0, (calm ? 600 : 1800) - performance.now());
-    setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); }, wait);
-  }
+    sp.classList.add('out'); setTimeout(() => sp.remove(), 500);
+  };
+  function hideSplash() { /* заставка ховається кнопкою «Почати» */ }
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   }
