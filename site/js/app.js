@@ -175,6 +175,27 @@
         </div>
         <button class="primary" data-start="${esc(s.id)}">Почати співбесіду</button>
       </main>`;
+    animateBrief();
+  }
+  // Анімація: спершу з'являються CJF, потім по черзі «випадають» S, T, A, R з тихим «пік», наприкінці всі разом блимають.
+  // STAR стартує, коли схема на екрані (на телефоні вона часто нижче — тоді при прокрутці).
+  function animateBrief() {
+    const flow = document.querySelector('.star-flow'); if (!flow) return;
+    if (FAST || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    app.querySelector('.req-list')?.classList.add('anim');
+    flow.classList.add('wait');
+    let started = false;
+    const run = () => {
+      if (started || !flow.isConnected) return; started = true;
+      flow.classList.remove('wait'); flow.classList.add('go');
+      [0, 1, 2, 3].forEach((i) => setTimeout(() => flow.isConnected && sound('tick', i), 500 + i * 380));
+      setTimeout(() => flow.classList.add('pulse'), 500 + 4 * 380 + 250);
+    };
+    const later = () => setTimeout(run, 0);
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); setTimeout(later, 650); } }, { threshold: 0.6 });
+      io.observe(flow);
+    } else setTimeout(run, 700);
   }
 
   // ---------- співбесіда ----------
@@ -240,7 +261,7 @@
       src.buffer = custom[kind]; gn.gain.value = 0.7; src.connect(gn).connect(actx.destination); src.start();
     } catch { /* */ }
   }
-  function sound(kind) {
+  function sound(kind, n = 0) {
     if (FAST || !soundOn()) return;
     try {
       actx ||= new (window.AudioContext || window.webkitAudioContext)();
@@ -256,6 +277,7 @@
       actx ||= new (window.AudioContext || window.webkitAudioContext)();
       if (actx.state === 'suspended') actx.resume();
       const t = actx.currentTime + 0.01;
+      if (kind === 'tick') { beep(t, [660, 784, 988, 1319][n] || 880, 0.09, { type: 'triangle', vol: 0.07 }); return; } // «ту-ту-ту-ту» для STAR
       if (kind === 'pick') beep(t, 1250, 0.07, { type: 'triangle', vol: 0.06 });          // легкий «тік» на зелене блимання
       if (kind === 'send') beep(t, 520, 0.16, { vol: 0.09, to: 980 });                     // «вжух» — питання відправлено
       if (kind === 'reply') { beep(t, 784, 0.16, { type: 'triangle', vol: 0.1 }); beep(t + 0.11, 1175, 0.24, { type: 'triangle', vol: 0.09 }); } // «дзинь-дзень» — відповідь кандидата
