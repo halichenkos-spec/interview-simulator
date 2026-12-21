@@ -395,6 +395,19 @@
     }).filter(Boolean);
   }
 
+  // Після тиску кандидат закривається і лишається таким до кінця: з 2-го жорсткого питання слабкі питання
+  // отримують одне сухе речення, з 4-го — і на сильні він відповідає коротко (два речення).
+  function guarded(o, p) {
+    if (!o.reply || p < 2) return o.reply;
+    const weak = o.points <= 0 || !!o.jump;
+    if (!weak && p < 4) return o.reply;
+    let t = arr(o.reply).join(' ').replace(/\s*\p{Extended_Pictographic}/gu, '');
+    const parts = t.split(/(?<=[^.]\.|[!?])\s+(?=[А-ЯІЇЄҐA-Z«])/);
+    t = parts.slice(0, weak ? 1 : 2).join(' ');
+    if (weak) t = t.replace(/,\s*(але|бо)\s.*$/u, '.');
+    return t.replace(/!/g, '.').replace(/\?\./g, '?');
+  }
+
   const SUGGEST_BTN = `<button class="link-btn" id="suggest">＋ Своє, влучніше питання</button>`;
   function renderChoices() {
     const g = game; const box = document.getElementById('choices'); if (!box || !g || !g.shuffled) return;
@@ -446,7 +459,8 @@
     const bestHere = bestFrom(g.s, g.stepId);
     const top = arr(st.options).reduce((a, c) => c.points + bestFrom(g.s, c.next) > a.points + bestFrom(g.s, a.next) ? c : a);
     const lost = bestHere - (o.points + bestFrom(g.s, o.next));
-    g.log.push({ step: g.stepId, stage: st.stage, text: o.text, reply: arr(o.reply).join(' '), points: o.points, feedback: o.feedback || '', lost,
+    const reply = guarded(o, g.pressure);
+    g.log.push({ step: g.stepId, stage: st.stage, text: o.text, reply: arr(reply).join(' '), points: o.points, feedback: o.feedback || '', lost,
       better: lost > 0 && top !== o ? { text: top.text, points: top.points, feedback: top.feedback || '' } : null });
     if (g.mode === 'train') {
       const sc = document.getElementById('score'); if (sc) sc.textContent = g.score;
@@ -454,7 +468,7 @@
         `<b>${signed(o.points)}</b>${esc(o.feedback || '')}${gained.length ? `<br>STAR · ${esc(gained.join('; '))}` : ''}`);
     }
     await sleep(350);
-    if (o.reply) await candidateSays(o.reply, st.speaker);
+    if (reply) await candidateSays(reply, st.speaker);
     if (o.note) { await sleep(200); arr(o.note).forEach((n) => addNode('note', esc(n))); }
     if (o.points <= -2) {
       g.pressure += 1;
