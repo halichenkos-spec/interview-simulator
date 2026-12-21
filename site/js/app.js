@@ -170,8 +170,8 @@
         ${STAR_FLOW}
         <div class="section-title">Режим</div>
         <div class="mode">
-          <button data-mode="train" class="${mode === 'train' ? 'on' : ''}"><b>Тренування</b><span>Підказка і бали після кожного питання</span></button>
-          <button data-mode="exam" class="${mode === 'exam' ? 'on' : ''}"><b>Іспит</b><span>Як у житті: розбір лише в кінці</span></button>
+          <button data-mode="train" class="${mode === 'train' ? 'on' : ''}"><b>Тренування</b><span>Підказка і бали одразу</span></button>
+          <button data-mode="exam" class="${mode === 'exam' ? 'on' : ''}"><b>Іспит</b><span>Як у житті: розбір у кінці</span></button>
         </div>
         <button class="primary" data-start="${esc(s.id)}">Почати співбесіду</button>
       </main>`;
@@ -189,7 +189,8 @@
       if (started || !flow.isConnected) return; started = true;
       flow.classList.remove('wait'); flow.classList.add('go');
       [0, 1, 2, 3].forEach((i) => setTimeout(() => flow.isConnected && sound('tick', i), 500 + i * 380));
-      setTimeout(() => flow.classList.add('pulse'), 500 + 4 * 380 + 250);
+      // наприкінці S-T-A-R разом — одне легке збільшення і звук sounds/star.mp3 (якщо файл є)
+      setTimeout(() => { if (!flow.isConnected) return; flow.classList.add('pulse'); playFile('star'); }, 500 + 4 * 380 + 250);
     };
     const later = () => setTimeout(run, 0);
     if ('IntersectionObserver' in window) {
@@ -203,7 +204,7 @@
     const s = byId(id);
     game = {
       s, mode: localStorage.getItem(LS_MODE) || 'train',
-      stepId: s.start, score: 0, log: [], evidence: { proof: {}, contra: {} }, evidenceBy: {}, values: {}, stagesSeen: new Set(),
+      stepId: s.start, score: 0, log: [], evidence: { proof: {}, contra: {} }, evidenceBy: {}, values: {}, stagesSeen: new Set(), usedJumps: new Set(), pressure: 0,
       transcript: [], waiting: false, finished: false, startedAt: Date.now(),
     };
     go('#/play');
@@ -234,7 +235,7 @@
     o.connect(gn).connect(actx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
   }
   // Свої звуки: покладіть файл site/sounds/send.mp3, reply.mp3 або pick.mp3 — він гратиме замість синтезованого.
-  const SOUND_FILES = { send: 'sounds/send.mp3', reply: 'sounds/reply.mp3', pick: 'sounds/pick.mp3', intro: 'sounds/intro.mp3', click: 'sounds/click.mp3' };
+  const SOUND_FILES = { send: 'sounds/send.mp3', reply: 'sounds/reply.mp3', pick: 'sounds/pick.mp3', intro: 'sounds/intro.mp3', click: 'sounds/click.mp3', star: 'sounds/star.mp3', door: 'sounds/door.mp3' };
   const custom = {}; let customLoading = false;
   // Файли декодуються в Web Audio при першому звуці (після дотику користувача) — так працює і на iPhone
   function loadCustom() {
@@ -376,8 +377,23 @@
       if (st.say) { g.waiting = true; await candidateSays(st.say, st.speaker); g.waiting = false; }
     }
     if (game !== g) return;
-    g.shuffled = g.shuffled && g.shuffled.id === id ? g.shuffled : { id, opts: shuffle(arr(st.options)) };
+    g.shuffled = g.shuffled && g.shuffled.id === id ? g.shuffled : { id, opts: shuffle(dedupeJumps(g, st)) };
     renderChoices();
+  }
+
+  // Перескок на іншу тему (хобі, графік, плани…) — кожен вид показуємо щонайбільше раз за співбесіду: повтор підміняємо іншим.
+  function dedupeJumps(g, st) {
+    const opts = arr(st.options); const here = new Set();
+    return opts.map((o) => {
+      if (!o.jump) return o;
+      if (!g.usedJumps.has(o.jump) && !here.has(o.jump)) { here.add(o.jump); g.usedJumps.add(o.jump); return o; }
+      const alt = arr(g.s.jumps).find((j) => !g.usedJumps.has(j.jump) && !here.has(j.jump)
+        && !(st.stage === 'future' && j.jump === 'future') && !opts.some((x) => x.jump === j.jump));
+      if (!alt) return null; // усі перескоки вже траплялися — краще два варіанти, ніж повтор
+      here.add(alt.jump); g.usedJumps.add(alt.jump);
+      return { ...o, text: alt.text, reply: alt.reply, feedback: alt.feedback, jump: alt.jump, points: Math.min(o.points, -1),
+        evidence: undefined, contra: undefined, values: undefined, covers: undefined };
+    }).filter(Boolean);
   }
 
   const SUGGEST_BTN = `<button class="link-btn" id="suggest">＋ Своє, влучніше питання</button>`;
@@ -441,6 +457,13 @@
     await sleep(350);
     if (o.reply) await candidateSays(o.reply, st.speaker);
     if (o.note) { await sleep(200); arr(o.note).forEach((n) => addNode('note', esc(n))); }
+    if (o.points <= -2) {
+      g.pressure += 1;
+      const nm = g.s.candidate?.name || 'Кандидат';
+      const msg = g.pressure === 2 ? `${nm} помітно напружується: відповідає коротше й обережніше.`
+        : g.pressure === 4 ? `${nm} уже насторожі: відповідає сухо й мінімально, щирості в розмові майже не лишилося.` : '';
+      if (msg) { await sleep(200); addNode('note', esc(msg)); g.log[g.log.length - 1].note = msg; }
+    }
     if (game !== g) return;
     g.waiting = false;
     if (o.next === 'end') { g.finished = true; g.stepId = 'end'; updateStages(); return showFinish(); }
@@ -702,6 +725,7 @@
         `${i + 1}. [${l.step || l.stage}] Я (${signed(l.points).trim()}): ${l.text}`,
         ...(l.reply ? [`   ${name}: ${l.reply}`] : []),
         ...(l.feedback ? [`   Підказка: ${l.feedback}`] : []),
+        ...(l.note ? [`   (${l.note})`] : []),
         '',
       ]),
     ].join('\n');
@@ -932,7 +956,7 @@
       busy(true); err('');
       try {
         const r = await api({ action: 'verify', email, code: inp.value });
-        if (r.ok) { localStorage.setItem(LS_AUTH, JSON.stringify({ token: r.token, email: r.email, exp: r.exp })); playFile('intro'); return start(); }
+        if (r.ok) { localStorage.setItem(LS_AUTH, JSON.stringify({ token: r.token, email: r.email, exp: r.exp })); playFile('door'); return start(); }
         err((AUTH_ERR[r.error] || AUTH_ERR.server) + (r.left ? ` Залишилось спроб: ${r.left}.` : ''));
         if (r.error === 'expired' || r.error === 'not_allowed') setTimeout(() => renderLogin('email', email), 1800);
         inp.value = '';
