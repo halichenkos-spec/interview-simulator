@@ -203,8 +203,18 @@
     gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     o.connect(gn).connect(actx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
   }
+  // Свої звуки: покладіть файл site/sounds/send.mp3, reply.mp3 або pick.mp3 — він гратиме замість синтезованого.
+  const SOUND_FILES = { send: 'sounds/send.mp3', reply: 'sounds/reply.mp3', pick: 'sounds/pick.mp3' };
+  const custom = {};
+  for (const [k, src] of Object.entries(SOUND_FILES)) {
+    if (FAST) break;
+    const au = new Audio(); au.preload = 'auto';
+    au.addEventListener('canplaythrough', () => { custom[k] = au; }, { once: true });
+    au.src = src;
+  }
   function sound(kind) {
     if (FAST || !soundOn()) return;
+    if (custom[kind]) { const a = custom[kind].cloneNode(); a.volume = 0.6; a.play().catch(() => {}); return; }
     try {
       actx ||= new (window.AudioContext || window.webkitAudioContext)();
       if (actx.state === 'suspended') actx.resume();
