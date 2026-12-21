@@ -372,7 +372,7 @@
     const bestHere = bestFrom(g.s, g.stepId);
     const top = arr(st.options).reduce((a, c) => c.points + bestFrom(g.s, c.next) > a.points + bestFrom(g.s, a.next) ? c : a);
     const lost = bestHere - (o.points + bestFrom(g.s, o.next));
-    g.log.push({ stage: st.stage, text: o.text, points: o.points, feedback: o.feedback || '', lost,
+    g.log.push({ step: g.stepId, stage: st.stage, text: o.text, reply: arr(o.reply).join(' '), points: o.points, feedback: o.feedback || '', lost,
       better: lost > 0 && top !== o ? { text: top.text, points: top.points, feedback: top.feedback || '' } : null });
     if (g.mode === 'train') {
       const sc = document.getElementById('score'); if (sc) sc.textContent = g.score;
@@ -627,10 +627,30 @@
         ${r.log.map(logItem).join('')}
 
         <button class="primary" data-restart="${esc(s.id)}">Пройти ще раз</button>
+        <button class="secondary" id="copyDialog">Скопіювати весь діалог для розбору</button>
         <button class="secondary" id="share">Поділитися результатом</button>
         <button class="secondary" data-go="#/">До списку кандидатів</button>
       </main>`;
     document.getElementById('share').onclick = () => shareResult(r, s);
+    document.getElementById('copyDialog').onclick = () => copyDialog(r, s);
+  }
+  // Повний діалог з балами і кроками — щоб надіслати на розбір і знайти нелогічні місця
+  async function copyDialog(r, s) {
+    const name = s.candidate?.name || 'Кандидат';
+    const text = [
+      `Діалог: ${s.title} · ${r.pct}% (${r.score} з ${r.max})`, '',
+      ...r.log.flatMap((l, i) => [
+        `${i + 1}. [${l.step || l.stage}] Я (${signed(l.points).trim()}): ${l.text}`,
+        ...(l.reply ? [`   ${name}: ${l.reply}`] : []),
+        ...(l.feedback ? [`   Підказка: ${l.feedback}`] : []),
+        '',
+      ]),
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text); toast('Діалог скопійовано — вставте в чат для розбору');
+    } catch {
+      try { if (navigator.share) await navigator.share({ text }); } catch { /* скасовано */ }
+    }
   }
   // Самоаналіз керуючого: де втрачено бали, що було б влучніше, що лишилося неперевіреним
   function plural(n, one, few, many) {

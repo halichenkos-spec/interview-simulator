@@ -131,6 +131,7 @@ function addProbes(s) {
     const best = st.options.find((o) => (Number(o.points) || 0) === top);
     const bestReply = asArray(best?.reply).join(' ');
     if (!best || bestReply.length < 50) continue;
+    const origNext = new Map(st.options.map((o) => [o, o.next]));
     st.options.forEach((o, k) => {
       const pts = Number(o.points) || 0;
       if (o === best || o.probe === false || pts > 0 || pts < -2) return;
@@ -139,20 +140,31 @@ function addProbes(s) {
       if (asArray(o.reply).join(' ').length >= 90 || o.evidence || o.contra || o.covers) return;
       if (PROBE_SKIP.test(String(o.feedback || ''))) return;
       const pid = `${id}__probe${k}`;
-      const ask = st.stage === 'cjf'
-        ? 'А можна конкретніше? Як це було насправді — розкажіть на прикладі.'
-        : 'А можна конкретніше? Що саме ви маєте на увазі?';
+      // Повернення до суті: те саме сильне питання, з якого варто було почати, — тоді відповідь кандидата логічно стикується.
+      const lower = (x) => x.charAt(0).toLowerCase() + x.slice(1);
+      const refused = /не хоті|не хочу|не буду|не готов/i.test(asArray(o.reply).join(' '));
+      const lead = refused ? 'Вибачте, це було зайве. Спитаю інакше: ' : 'Тоді спитаю інакше: ';
+      const ask = lead + (/^[A-ZА-ЯІЇЄҐ][a-zа-яіїєґ']/.test(best.text) && !/^(JYSK|IT)\b/.test(best.text) ? lower(best.text) : best.text);
+      // Інші слабкі питання цього ж кроку — правдоподібні альтернативи, а не очевидне «рухаймося далі».
+      const others = st.options.filter((x) => x !== best && x !== o).map((x) => ({ ...x, next: origNext.get(x) }));
+      const JUMPS = [
+        ['Розумію. А якщо подивитися вперед — ким ви себе бачите в роботі через рік?', 'Ну... хочу впевнено працювати і добре розбиратися в товарі. А там побачимо.'],
+        ['Зрозуміло. А графік із вихідними вам не заважатиме — з навчанням чи іншими справами?', 'Ні, думаю, впораюся.'],
+        ['Добре. А чим ви любите займатися у вільний час, як відпочиваєте?', s.hobby || 'Ну... з друзями гуляю, серіали. Нічого особливого.'],
+      ];
+      const hash = [...pid].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+      const [jt, jr] = JUMPS[st.stage === 'future' ? 2 : hash % JUMPS.length];
+      const jump = { text: jt, points: -1, reply: jr, next: o.next,
+        feedback: 'Перескок на інше: тему так і не закрили, а загальну відповідь прийняли без прикладу.' };
       add[pid] = {
         stage: st.stage,
         options: [
           { text: ask, points: 1,
-            feedback: 'Ви помітили загальну чи шаблонну відповідь і дотиснули. Наступного разу питайте так одразу.',
+            feedback: 'Ви повернулися до суті і поставили сильне питання. Наступного разу питайте так одразу.',
             reply: best.reply, evidence: best.evidence, contra: best.contra, covers: best.covers, values: best.values, next: best.next },
-          { text: 'Зрозуміло, дякую. Це якраз те, що потрібно продавцю, тож рухаймося далі.', points: -1,
-            feedback: 'Ви прийняли загальну відповідь без прикладу.', reply: 'Гаразд.', next: o.next },
-          { text: 'Чудово! Мені подобається ваш підхід — думаю, ви добре впишетеся в команду.', points: -1,
-            feedback: 'Оцінка за словами, а не за фактами. І сигнал кандидату, що рішення вже ухвалено.', reply: 'Дякую! 😊', next: o.next },
-        ].map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined))),
+          ...others.slice(0, 1).map((x) => ({ text: x.text, points: Math.min(Number(x.points) || 0, -1), feedback: x.feedback, reply: x.reply, next: x.next })),
+          jump,
+        ].slice(0, 3).map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined))),
       };
       o.next = pid;
     });
