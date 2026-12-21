@@ -390,7 +390,9 @@
         && !(st.stage === 'future' && j.jump === 'future') && !opts.some((x) => x.jump === j.jump));
       if (!alt) return null; // усі перескоки вже траплялися — краще два варіанти, ніж повтор
       here.add(alt.jump); g.usedJumps.add(alt.jump);
-      return { ...o, text: alt.text, reply: alt.reply, feedback: alt.feedback, jump: alt.jump, points: Math.min(o.points, -1),
+      // на звичайному кроці (не «дотиснути») перескок — це нове питання, тож без «Добре.»/«Зрозуміло.» на початку
+      const text = g.stepId && !String(g.stepId).includes('__probe') ? alt.text.replace(/^(Добре|Зрозуміло|Розумію)\. /, '') : alt.text;
+      return { ...o, text, reply: alt.reply, feedback: alt.feedback, jump: alt.jump, points: Math.min(o.points, -1),
         evidence: undefined, contra: undefined, values: undefined, covers: undefined };
     }).filter(Boolean);
   }
