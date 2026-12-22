@@ -217,7 +217,8 @@ function addProbes(s) {
       add[pid] = {
         stage: st.stage,
         options: [
-          { text: ask, points: 1,
+          // probeAsk/probeRefused: app.js підставляє щоразу іншу зв'язку («Тоді спитаю інакше», «Повернуся до важливого»…).
+          { text: ask, probeAsk: ask.slice(lead.length), probeRefused: refused || undefined, points: 1,
             feedback: 'Ви повернулися до суті і поставили сильне питання. Наступного разу питайте так одразу.',
             reply: best.reply, evidence: best.evidence, contra: best.contra, covers: best.covers, values: best.values, next: best.next },
           ...others.slice(0, 1).map((x) => ({ text: x.text, points: Math.min(Number(x.points) || 0, -1), feedback: x.feedback, reply: x.reply, next: x.next })),
@@ -245,6 +246,12 @@ for (const f of files) {
   if (!data || typeof data !== 'object') { err(f, 'файл порожній'); continue; }
   expandVariants(data);
   addProbes(data);
+  // bridge: місток на початку етапу («Тепер про кафе. …») — однаковий для всіх варіантів кроку, тож не підказує правильний.
+  for (const st of Object.values(data.steps || {})) {
+    if (!st?.bridge) continue;
+    for (const o of asArray(st.options)) o.text = st.bridge + o.text;
+    delete st.bridge;
+  }
   if (data?.candidate?.photo && !fs.existsSync(path.join(ROOT, 'site', data.candidate.photo))) {
     console.log(`⚠️  ${f}: фото ${data.candidate.photo} не знайдено — показуватиметься емодзі`);
     delete data.candidate.photo;
