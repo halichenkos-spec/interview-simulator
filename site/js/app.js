@@ -363,8 +363,17 @@
     }
   }
 
+  // Кілька варіантів кроку (поле variants у сценарії → кроки «id~1», «id~2»): у кожній грі випадково один.
+  function pickVariant(g, id) {
+    const st = g.s.steps[id]; if (!st || !st.alt) return id;
+    const ids = [id, ...st.alt];
+    const forced = new URLSearchParams(location.search).get('variant'); // для перевірки: ?variant=0, 1, 2
+    return ids[forced != null ? Number(forced) % ids.length : Math.floor(Math.random() * ids.length)];
+  }
+
   async function enterStep(id, resumed) {
-    const g = game; const st = g.s.steps[id];
+    const g = game; if (!resumed) id = pickVariant(g, id);
+    const st = g.s.steps[id];
     g.stepId = id; updateStages();
     if (!resumed) {
       if (!g.stagesSeen.has(st.stage)) {
