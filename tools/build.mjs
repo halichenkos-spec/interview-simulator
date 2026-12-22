@@ -108,6 +108,10 @@ function validate(file, s) {
     return m;
   };
   const max = best(s.start);
+  for (const id of stepIds) for (const a of asArray(steps[id]?.alt)) {
+    if (!reachable.has(id)) continue;
+    if (best(a) !== best(id)) err(file, `варіант «${a}» дає макс. бал ${best(a)}, а крок «${id}» — ${best(id)}: мають бути однакові`);
+  }
   for (const id of stepIds) if (!reachable.has(id)) warn(file, `крок «${id}» недосяжний — до нього не веде жоден варіант`);
 
   if (s.verdict) {
@@ -122,6 +126,29 @@ function validate(file, s) {
 // до суті: +1 і реальна відповідь кандидата (як на сильне питання), або прийняти шаблон: −1.
 // Вимкнути для варіанта: probe: false.
 const PROBE_SKIP = /перескок|не стосується|іншу тему|збили|пішли за|самі віддали|дискримін|не для CJF|не про CJF|не доказ|Деталь/i;
+// Варіанти кроку: variants: [ { options: [...] } | { texts: ["нове формулювання 1-го варіанта", null, ...] } | { best: { text, reply, next… } } ].
+// Кожен варіант стає окремим кроком «id~N»; гра в кожній співбесіді обирає випадково крок або один з його варіантів.
+function expandVariants(s) {
+  for (const [id, st] of Object.entries(s.steps || {})) {
+    if (!Array.isArray(st?.variants)) continue;
+    st.alt = [];
+    st.variants.forEach((v, k) => {
+      const vid = `${id}~${k + 1}`;
+      // best: заміна найсильнішого варіанта (інше питання Банку і своя відповідь), решта варіантів — як у кроці.
+      const top = Math.max(...st.options.map((o) => Number(o.points) || 0));
+      const options = v.options ? v.options
+        : st.options.map((o, i) => {
+          if (v.best && (Number(o.points) || 0) === top) return { ...o, ...v.best };
+          return v.texts?.[i] ? { ...o, text: v.texts[i] } : { ...o };
+        });
+      s.steps[vid] = { ...st, ...v, options };
+      for (const key of ['variants', 'alt', 'texts', 'best']) delete s.steps[vid][key];
+      st.alt.push(vid);
+    });
+    delete st.variants;
+  }
+}
+
 function addProbes(s) {
   // Перескоки на іншу тему (пункт «дотиснути»). Гра стежить, щоб кожен вид трапився щонайбільше раз за співбесіду
   // (app.js підміняє повтор іншим невикористаним видом), тому пул зберігаємо в сценарії.
@@ -216,6 +243,7 @@ for (const f of files) {
     continue;
   }
   if (!data || typeof data !== 'object') { err(f, 'файл порожній'); continue; }
+  expandVariants(data);
   addProbes(data);
   if (data?.candidate?.photo && !fs.existsSync(path.join(ROOT, 'site', data.candidate.photo))) {
     console.log(`⚠️  ${f}: фото ${data.candidate.photo} не знайдено — показуватиметься емодзі`);
