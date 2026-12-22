@@ -371,6 +371,18 @@
     return ids[forced != null ? Number(forced) % ids.length : Math.floor(Math.random() * ids.length)];
   }
 
+  // Зв'язка перед поверненням до сильного питання — щоразу інша, щоб не звучало «Тоді спитаю інакше» шість разів.
+  const LEADS = ['Тоді спитаю інакше: ', 'Повернуся до важливого: ', 'Спитаю конкретніше: ', 'Уточню, що мене цікавить: ',
+    'Давайте на реальному прикладі: ', 'Перефразую: '];
+  const LEADS_SORRY = ['Вибачте, це було зайве. Спитаю інакше: ', 'Вибачте, не те питання. Краще так: '];
+  function withLead(g, o) {
+    if (!o.probeAsk) return o;
+    const list = o.probeRefused ? LEADS_SORRY : LEADS;
+    const key = o.probeRefused ? 'leadSorry' : 'lead';
+    const n = (g[key] = (g[key] || 0) + 1) - 1;
+    return { ...o, text: list[n % list.length] + o.probeAsk };
+  }
+
   async function enterStep(id, resumed) {
     const g = game; if (!resumed) id = pickVariant(g, id);
     const st = g.s.steps[id];
@@ -385,7 +397,7 @@
       if (st.say) { g.waiting = true; await candidateSays(st.say, st.speaker); g.waiting = false; }
     }
     if (game !== g) return;
-    g.shuffled = g.shuffled && g.shuffled.id === id ? g.shuffled : { id, opts: shuffle(dedupeJumps(g, st)) };
+    g.shuffled = g.shuffled && g.shuffled.id === id ? g.shuffled : { id, opts: shuffle(dedupeJumps(g, st).map((o) => withLead(g, o))) };
     renderChoices();
   }
 
