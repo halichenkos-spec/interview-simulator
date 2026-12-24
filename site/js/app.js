@@ -165,7 +165,7 @@
           ${s.candidate.summary ? `<p><b>Резюме:</b> ${esc(s.candidate.summary)}</p>` : ''}
         </div>
         <div class="section-title">Критичні вимоги (CJF)</div>
-        <ul class="req-list">${arr(s.requirements).map((r) => `<li><span>☐</span><span><b>${esc(r.title)}</b>${r.description ? `<br><span class="muted">${esc(r.description)}</span>` : ''}</span></li>`).join('')}</ul>
+        <ul class="req-list">${arr(s.requirements).map((r) => `<li><b>${esc(r.title)}</b></li>`).join('')}</ul>
         <div class="section-title">Як перевіряти: STAR</div>
         ${STAR_FLOW}
         <div class="section-title">Режим</div>
@@ -377,7 +377,9 @@
   const LEADS_SORRY = ['Вибачте, це було зайве. Спитаю інакше: ', 'Вибачте, не те питання. Краще так: '];
   function withLead(g, o) {
     if (!o.probeAsk) return o;
-    const list = o.probeRefused ? LEADS_SORRY : LEADS;
+    // «На реальному прикладі» — лише коли питання справді просить випадок з життя
+    const real = /згадайте|пригадайте|приклад|випадок|ситуаці|опишіть|конкретн|був (продаж|маркет)|розкажіть про (людину|продаж|ініціативу|момент|місяць|амбітну)/i.test(o.probeAsk);
+    const list = o.probeRefused ? LEADS_SORRY : real ? LEADS : LEADS.filter((l) => !/прикладі/.test(l));
     const key = o.probeRefused ? 'leadSorry' : 'lead';
     const n = (g[key] = (g[key] || 0) + 1) - 1;
     return { ...o, text: list[n % list.length] + o.probeAsk };
