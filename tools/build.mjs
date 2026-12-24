@@ -181,7 +181,7 @@ function addProbes(s) {
   s.jumps = [
     { jump: 'future', text: 'Розумію. А якщо подивитися вперед — ким ви себе бачите в роботі через рік?', reply: 'Ну... хочу впевнено працювати і добре розбиратися в товарі. А там побачимо.',
       feedback: 'Перескок на плани: тему так і не закрили, а загальну відповідь прийняли без прикладу.' },
-    { jump: 'schedule', text: 'Зрозуміло. А графік із вихідними вам підходить — нічого не заважатиме?', reply: 'Ні, думаю, впораюся.',
+    { jump: 'schedule', text: 'Зрозуміло. А графік із роботою в суботу й неділю вам підходить — нічого не заважатиме?', reply: 'Ні, думаю, впораюся.',
       feedback: 'Про графік спитати треба, але не зараз: прикладу так і не почули, тема лишилася відкритою.' },
     { jump: 'hobby', text: 'Добре. А чим ви любите займатися у вільний час, як відпочиваєте?', reply: s.hobby || 'Ну... з друзями гуляю, серіали. Нічого особливого.',
       feedback: 'Хобі — гарне питання про енергію, але не в цей момент: тему не закрили, загальну відповідь прийняли.' },
@@ -236,7 +236,7 @@ function addProbes(s) {
       // probe_lead: власний місток до сильного питання (напр. після зарплати — «Зрозуміло. А крім зарплати, …»), без зміни зв'язок.
       const ownLead = o.probe_lead; delete o.probe_lead;
       const lead = ownLead || (refused ? 'Вибачте, це було зайве. Спитаю інакше: ' : 'Тоді спитаю інакше: ');
-      const ask = lead + (/^[A-ZА-ЯІЇЄҐ][a-zа-яіїєґ']/.test(best.text) && !/^(JYSK|IT)\b/.test(best.text) ? lower(best.text) : best.text);
+      const ask = lead + (/^[A-ZА-ЯІЇЄҐ]([a-zа-яіїєґ']|\s)/.test(best.text) && !/^(JYSK|IT)\b/.test(best.text) ? lower(best.text) : best.text);
       // Інші слабкі питання цього ж кроку — правдоподібні альтернативи, а не очевидне «рухаймося далі».
       const others = st.options.filter((x) => x !== best && x !== o).map((x) => ({ ...x, next: origNext.get(x) }));
       const pool = s.jumps.filter((j) => !(st.stage === 'future' && j.jump === 'future'));
@@ -256,8 +256,9 @@ function addProbes(s) {
           { text: ask, probeAsk: ownLead ? undefined : ask.slice(lead.length), probeRefused: refused || undefined, points: 1,
             feedback: 'Ви повернулися до суті і поставили сильне питання. Наступного разу питайте так одразу.',
             reply: best.reply, evidence: best.evidence, contra: best.contra, covers: best.covers, values: best.values, next: best.next },
+          // Майже правильний + інше слабке питання цього кроку; перескок — лише коли чогось бракує.
           ...(near ? [near] : []),
-          ...(near && hash % 2 ? [] : others.slice(0, 1).map((x) => ({ text: x.text, points: Math.min(Number(x.points) || 0, -1), feedback: x.feedback, reply: x.reply, next: x.next }))),
+          ...others.slice(0, 1).map((x) => ({ text: x.text, points: Math.min(Number(x.points) || 0, 0), feedback: x.feedback, reply: x.reply, next: x.next })),
           jump,
         ].slice(0, 3).map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined))),
       };
