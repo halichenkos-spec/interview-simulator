@@ -138,7 +138,7 @@ function expandVariants(s) {
       const top = Math.max(...st.options.map((o) => Number(o.points) || 0));
       const options = v.options ? v.options
         : st.options.map((o, i) => {
-          if (v.best && (Number(o.points) || 0) === top) return { ...o, ...v.best };
+          if (v.best && (Number(o.points) || 0) === top) return { ...o, ...v.best, ...(v.best.reply ? { otherTopic: true } : {}) };
           return v.texts?.[i] ? { ...o, text: v.texts[i] } : { ...o };
         });
       s.steps[vid] = { ...st, ...v, options };
@@ -149,13 +149,39 @@ function expandVariants(s) {
   }
 }
 
+// «Майже правильний» варіант для кроків-уточнень: схоже питання, але лише про половину (ситуацію або один бік).
+// Кандидат відповідає першим реченням своєї сильної відповіді — видно, що бракує. Ключ — id кроку без ~N.
+const STAR_NEAR = 'Близько: ви спитали, чи було таке, а не що саме зробив кандидат і чим закінчилося. Почули лише ситуацію.';
+const NEAR = {
+  cjf_sales: ['Чи траплялося вам продати більше, ніж людина планувала? Коли це було?', STAR_NEAR],
+  cjf_sales_contra: ['А чи бував у вас продаж, який не вдався? Коли це було?', STAR_NEAR],
+  cjf_open: ['Чи доводилося вам швидко знаходити спільну мову з новими людьми? Де це було?', STAR_NEAR],
+  cjf_open_contra: ['А чи бувало, що ви з кимось не погоджувалися? З ким це було?', STAR_NEAR],
+  cjf_energy: ['Чи бувало, що ви щось зробили, хоча вас ніхто не просив? Коли це було?', STAR_NEAR],
+  cjf_energy_contra: ['А чи бувало, що комусь терміново потрібна була ваша допомога? Коли це було?', STAR_NEAR],
+  val_client: ['Чи бувало, що людина була вам особливо вдячна? Що це була за ситуація?', STAR_NEAR],
+  val_reliable: ['А чи бувало, що ви не встигали щось зробити вчасно? Коли це було?', STAR_NEAR],
+  val_change: ['Чи бувало, що ваші плани раптом змінилися? Коли це було?', STAR_NEAR],
+  val_voice: ['Чи бувало, що ви пропонували, як зробити краще? Коли це було?', STAR_NEAR],
+  past_2: ['А за що вас найчастіше хвалять керівник, тренер чи викладач?', 'Добре питання, але лише про хороше: над чим людині варто попрацювати, не дізналися.'],
+  future_2: ['А що вас найбільше мотивує в роботі?', 'Добре питання, але без другої половини: чого кандидат чекає від керівника, не дізналися.', /керівник/],
+  future_3: ['А чого б ви хотіли навчитися в компанії?', 'Близько, але це лише про бажання: що саме людина готова для цього робити, не дізналися.'],
+};
+function firstPart(reply) {
+  const parts = String(reply).split(/(?<=[.!?…])\s+/);
+  if (parts.length < 2) return null;
+  let r = parts[0];
+  if (r.length < 30 && parts.length > 2) r += ' ' + parts[1];
+  return r.length >= 15 && r.length < String(reply).length - 20 ? r : null;
+}
+
 function addProbes(s) {
   // Перескоки на іншу тему (пункт «дотиснути»). Гра стежить, щоб кожен вид трапився щонайбільше раз за співбесіду
   // (app.js підміняє повтор іншим невикористаним видом), тому пул зберігаємо в сценарії.
   s.jumps = [
     { jump: 'future', text: 'Розумію. А якщо подивитися вперед — ким ви себе бачите в роботі через рік?', reply: 'Ну... хочу впевнено працювати і добре розбиратися в товарі. А там побачимо.',
       feedback: 'Перескок на плани: тему так і не закрили, а загальну відповідь прийняли без прикладу.' },
-    { jump: 'schedule', text: 'Зрозуміло. А графік із вихідними вам підходить — нічого не заважатиме?', reply: 'Ні, думаю, впораюся.',
+    { jump: 'schedule', text: 'Зрозуміло. А графік із роботою в суботу й неділю вам підходить — нічого не заважатиме?', reply: 'Ні, думаю, впораюся.',
       feedback: 'Про графік спитати треба, але не зараз: прикладу так і не почули, тема лишилася відкритою.' },
     { jump: 'hobby', text: 'Добре. А чим ви любите займатися у вільний час, як відпочиваєте?', reply: s.hobby || 'Ну... з друзями гуляю, серіали. Нічого особливого.',
       feedback: 'Хобі — гарне питання про енергію, але не в цей момент: тему не закрили, загальну відповідь прийняли.' },
@@ -210,12 +236,19 @@ function addProbes(s) {
       // probe_lead: власний місток до сильного питання (напр. після зарплати — «Зрозуміло. А крім зарплати, …»), без зміни зв'язок.
       const ownLead = o.probe_lead; delete o.probe_lead;
       const lead = ownLead || (refused ? 'Вибачте, це було зайве. Спитаю інакше: ' : 'Тоді спитаю інакше: ');
-      const ask = lead + (/^[A-ZА-ЯІЇЄҐ][a-zа-яіїєґ']/.test(best.text) && !/^(JYSK|IT)\b/.test(best.text) ? lower(best.text) : best.text);
+      const ask = lead + (/^[A-ZА-ЯІЇЄҐ]([a-zа-яіїєґ']|\s)/.test(best.text) && !/^(JYSK|IT)\b/.test(best.text) ? lower(best.text) : best.text);
       // Інші слабкі питання цього ж кроку — правдоподібні альтернативи, а не очевидне «рухаймося далі».
       const others = st.options.filter((x) => x !== best && x !== o).map((x) => ({ ...x, next: origNext.get(x) }));
       const pool = s.jumps.filter((j) => !(st.stage === 'future' && j.jump === 'future'));
       const hash = [...pid].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
       const jump = { ...pool[hash % pool.length], points: -1, next: o.next };
+      // Майже правильний варіант (0): схоже, але половинчасте питання — щоб правильний не вгадувався.
+      const nd = st.near === false ? null : NEAR[id.split('~')[0]];
+      // Не для іншої теми у варіанті, не для «я б…» і не там, де кандидат далі «не може згадати».
+      const bestR = asArray(best.reply).join(' ');
+      const part = nd && !best.otherTopic && !/_stuck/.test(best.next || '') && !/^(Я б|Ну, я б|Спершу .*б )/.test(bestR) &&
+        (!nd[2] || nd[2].test(best.text)) && firstPart(bestR);
+      const near = part ? { text: nd[0], points: 0, feedback: nd[1], reply: part, next: origNext.get(o) } : null;
       add[pid] = {
         stage: st.stage,
         options: [
@@ -223,7 +256,9 @@ function addProbes(s) {
           { text: ask, probeAsk: ownLead ? undefined : ask.slice(lead.length), probeRefused: refused || undefined, points: 1,
             feedback: 'Ви повернулися до суті і поставили сильне питання. Наступного разу питайте так одразу.',
             reply: best.reply, evidence: best.evidence, contra: best.contra, covers: best.covers, values: best.values, next: best.next },
-          ...others.slice(0, 1).map((x) => ({ text: x.text, points: Math.min(Number(x.points) || 0, -1), feedback: x.feedback, reply: x.reply, next: x.next })),
+          // Майже правильний + інше слабке питання цього кроку; перескок — лише коли чогось бракує.
+          ...(near ? [near] : []),
+          ...others.slice(0, 1).map((x) => ({ text: x.text, points: Math.min(Number(x.points) || 0, 0), feedback: x.feedback, reply: x.reply, next: x.next })),
           jump,
         ].slice(0, 3).map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined))),
       };
@@ -231,6 +266,7 @@ function addProbes(s) {
     });
   }
   Object.assign(s.steps, add);
+  for (const st of Object.values(s.steps)) for (const o of asArray(st.options)) delete o.otherTopic;
 }
 
 const files = fs.readdirSync(SRC).filter((f) => /\.ya?ml$/i.test(f) && !f.startsWith('_')).sort();
