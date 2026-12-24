@@ -377,7 +377,9 @@
   const LEADS_SORRY = ['Вибачте, це було зайве. Спитаю інакше: ', 'Вибачте, не те питання. Краще так: '];
   function withLead(g, o) {
     if (!o.probeAsk) return o;
-    const list = o.probeRefused ? LEADS_SORRY : LEADS;
+    // «На реальному прикладі» — лише коли питання справді просить випадок з життя
+    const real = /згадайте|пригадайте|приклад|випадок|ситуаці|опишіть|конкретн|був (продаж|маркет)|розкажіть про (людину|продаж|ініціативу|момент|місяць|амбітну)/i.test(o.probeAsk);
+    const list = o.probeRefused ? LEADS_SORRY : real ? LEADS : LEADS.filter((l) => !/прикладі/.test(l));
     const key = o.probeRefused ? 'leadSorry' : 'lead';
     const n = (g[key] = (g[key] || 0) + 1) - 1;
     return { ...o, text: list[n % list.length] + o.probeAsk };
