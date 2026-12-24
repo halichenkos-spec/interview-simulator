@@ -207,7 +207,9 @@ function addProbes(s) {
       // Повернення до суті: те саме сильне питання, з якого варто було почати, — тоді відповідь кандидата логічно стикується.
       const lower = (x) => x.charAt(0).toLowerCase() + x.slice(1);
       const refused = /не хоті|не хочу|не буду|не готов/i.test(asArray(o.reply).join(' '));
-      const lead = refused ? 'Вибачте, це було зайве. Спитаю інакше: ' : 'Тоді спитаю інакше: ';
+      // probe_lead: власний місток до сильного питання (напр. після зарплати — «Зрозуміло. А крім зарплати, …»), без зміни зв'язок.
+      const ownLead = o.probe_lead; delete o.probe_lead;
+      const lead = ownLead || (refused ? 'Вибачте, це було зайве. Спитаю інакше: ' : 'Тоді спитаю інакше: ');
       const ask = lead + (/^[A-ZА-ЯІЇЄҐ][a-zа-яіїєґ']/.test(best.text) && !/^(JYSK|IT)\b/.test(best.text) ? lower(best.text) : best.text);
       // Інші слабкі питання цього ж кроку — правдоподібні альтернативи, а не очевидне «рухаймося далі».
       const others = st.options.filter((x) => x !== best && x !== o).map((x) => ({ ...x, next: origNext.get(x) }));
@@ -218,7 +220,7 @@ function addProbes(s) {
         stage: st.stage,
         options: [
           // probeAsk/probeRefused: app.js підставляє щоразу іншу зв'язку («Тоді спитаю інакше», «Повернуся до важливого»…).
-          { text: ask, probeAsk: ask.slice(lead.length), probeRefused: refused || undefined, points: 1,
+          { text: ask, probeAsk: ownLead ? undefined : ask.slice(lead.length), probeRefused: refused || undefined, points: 1,
             feedback: 'Ви повернулися до суті і поставили сильне питання. Наступного разу питайте так одразу.',
             reply: best.reply, evidence: best.evidence, contra: best.contra, covers: best.covers, values: best.values, next: best.next },
           ...others.slice(0, 1).map((x) => ({ text: x.text, points: Math.min(Number(x.points) || 0, -1), feedback: x.feedback, reply: x.reply, next: x.next })),
