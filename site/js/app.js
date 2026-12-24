@@ -165,7 +165,7 @@
           ${s.candidate.summary ? `<p><b>Резюме:</b> ${esc(s.candidate.summary)}</p>` : ''}
         </div>
         <div class="section-title">Критичні вимоги (CJF)</div>
-        <ul class="req-list">${arr(s.requirements).map((r) => `<li><span>☐</span><span><b>${esc(r.title)}</b>${r.description ? `<br><span class="muted">${esc(r.description)}</span>` : ''}</span></li>`).join('')}</ul>
+        <ul class="req-list">${arr(s.requirements).map((r) => `<li><b>${esc(r.title)}</b></li>`).join('')}</ul>
         <div class="section-title">Як перевіряти: STAR</div>
         ${STAR_FLOW}
         <div class="section-title">Режим</div>
