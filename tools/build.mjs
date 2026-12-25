@@ -163,7 +163,7 @@ const NEAR = {
   val_reliable: ['А чи бувало, що ви не встигали щось зробити вчасно? Коли це було?', STAR_NEAR],
   val_change: ['Чи бувало, що ваші плани раптом змінилися? Коли це було?', STAR_NEAR],
   val_voice: ['Чи бувало, що ви пропонували, як зробити краще? Коли це було?', STAR_NEAR],
-  past_2: ['А за що вас найчастіше хвалять керівник, тренер чи викладач?', 'Добре питання, але лише про хороше: над чим людині варто попрацювати, не дізналися.'],
+  past_2: ['А що хорошого про вас сказав би керівник чи викладач?', 'Добре питання, але лише про хороше: над чим людині варто попрацювати, не дізналися.'],
   future_2: ['А що вас найбільше мотивує в роботі?', 'Добре питання, але без другої половини: чого кандидат чекає від керівника, не дізналися.', /керівник/],
   future_3: ['А чого б ви хотіли навчитися в компанії?', 'Близько, але це лише про бажання: що саме людина готова для цього робити, не дізналися.'],
 };
@@ -224,19 +224,21 @@ function addProbes(s) {
     const origNext = new Map(st.options.map((o) => [o, o.next]));
     st.options.forEach((o, k) => {
       const pts = Number(o.points) || 0;
-      if (o === best || o.probe === false || pts > 0 || pts < -2) return;
+      // HR-слово («зворотний зв'язок») за +1: кандидат не зрозумів, тож даємо повернути момент простими словами.
+      const hrWord = pts === 1 && /зворотн\S* зв'яз/i.test(String(o.text || ''));
+      if (o === best || o.probe === false || (pts > 0 && !hrWord) || pts < -2 || (hrWord && best.otherTopic)) return;
       const t = String(o.text || '');
       if (!/\?\s*$/.test(t) && !/(назвіть|розкажіть|опишіть|поясніть)/i.test(t)) return;
-      if (asArray(o.reply).join(' ').length >= 90 || o.evidence || o.contra || o.covers) return;
+      if (!hrWord && (asArray(o.reply).join(' ').length >= 90 || o.evidence || o.contra || o.covers)) return;
       if (PROBE_SKIP.test(String(o.feedback || ''))) return;
       const pid = `${id}__probe${k}`;
       // Повернення до суті: те саме сильне питання, з якого варто було почати, — тоді відповідь кандидата логічно стикується.
       const lower = (x) => x.charAt(0).toLowerCase() + x.slice(1);
       const refused = /не хоті|не хочу|не буду|не готов/i.test(asArray(o.reply).join(' '));
       // probe_lead: власний місток до сильного питання (напр. після зарплати — «Зрозуміло. А крім зарплати, …»), без зміни зв'язок.
-      const ownLead = o.probe_lead; delete o.probe_lead;
+      const ownLead = hrWord ? 'Скажу простіше: ' : o.probe_lead; delete o.probe_lead;
       const lead = ownLead || (refused ? 'Вибачте, це було зайве. Спитаю інакше: ' : 'Тоді спитаю інакше: ');
-      const ask = lead + (/^[A-ZА-ЯІЇЄҐ]([a-zа-яіїєґ']|\s)/.test(best.text) && !/^(JYSK|IT)\b/.test(best.text) ? lower(best.text) : best.text);
+      const ask = hrWord ? lead + 'розкажіть, як усе було: що сталося, що ви зробили і що сказали?' : lead + (/^[A-ZА-ЯІЇЄҐ]([a-zа-яіїєґ']|\s)/.test(best.text) && !/^(JYSK|IT)\b/.test(best.text) ? lower(best.text) : best.text);
       // Інші слабкі питання цього ж кроку — правдоподібні альтернативи, а не очевидне «рухаймося далі».
       const others = st.options.filter((x) => x !== best && x !== o).map((x) => ({ ...x, next: origNext.get(x) }));
       const pool = s.jumps.filter((j) => !(st.stage === 'future' && j.jump === 'future'));
@@ -254,11 +256,12 @@ function addProbes(s) {
         options: [
           // probeAsk/probeRefused: app.js підставляє щоразу іншу зв'язку («Тоді спитаю інакше», «Повернуся до важливого»…).
           { text: ask, probeAsk: ownLead ? undefined : ask.slice(lead.length), probeRefused: refused || undefined, points: 1,
-            feedback: 'Ви повернулися до суті і поставили сильне питання. Наступного разу питайте так одразу.',
+            feedback: hrWord ? 'Ви сказали те саме простими словами і почули, як усе було насправді. Наступного разу питайте так одразу.'
+              : 'Ви повернулися до суті і поставили сильне питання. Наступного разу питайте так одразу.',
             reply: best.reply, evidence: best.evidence, contra: best.contra, covers: best.covers, values: best.values, next: best.next },
           // Майже правильний + інше слабке питання цього кроку; перескок — лише коли чогось бракує.
           ...(near ? [near] : []),
-          ...others.slice(0, 1).map((x) => ({ text: x.text, points: Math.min(Number(x.points) || 0, 0), feedback: x.feedback, reply: x.reply, next: x.next })),
+          ...others.slice(0, hrWord ? 0 : 1).map((x) => ({ text: x.text, points: Math.min(Number(x.points) || 0, 0), feedback: x.feedback, reply: x.reply, next: x.next })),
           jump,
         ].slice(0, 3).map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined))),
       };
