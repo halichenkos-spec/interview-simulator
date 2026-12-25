@@ -422,6 +422,8 @@
 
   // Після тиску кандидат закривається і лишається таким до кінця: з 2-го жорсткого питання слабкі питання
   // отримують одне сухе речення (власне питання кандидата лишається), з 4-го — і на сильні без захвату.
+  const PRESSURE = /тиск|звинувач|знецін|дискримін|особист|припущ|принизл|принижу|фамільяр|не по суті|вікова|на вік|про сім|підозр|оцінка до рішення/i;
+  const DRIFT = /за (його|її) темою|за темою|перескок|збили розмову|віддали розмову|відступом|гроші|зарплат/i;
   function guarded(o, p) {
     if (!o.reply || p < 2) return o.reply;
     const weak = o.points <= 0 || !!o.jump;
@@ -499,9 +501,14 @@
     await sleep(350);
     if (reply) await candidateSays(reply, st.speaker);
     if (o.note) { await sleep(200); arr(o.note).forEach((n) => addNode('note', esc(n))); }
-    if (o.points <= -2) {
+    const nm = g.s.candidate?.name || 'Кандидат';
+    // напружується лише від тиску (звинувачення, знецінення, особисте); коли керуючий підіграв чи пішов за темою кандидата — інша реакція
+    if (o.points <= -2 && !PRESSURE.test(o.feedback || '') && DRIFT.test(o.feedback || '')) {
+      g.drift = (g.drift || 0) + 1;
+      if (g.drift === 2) { const msg = `${nm} охоче говорить про своє, а про роботу в магазині ви поки нічого не дізналися.`; await sleep(200); addNode('note', esc(msg)); g.log[g.log.length - 1].note = msg; }
+    }
+    if (o.points <= -2 && PRESSURE.test(o.feedback || '')) {
       g.pressure += 1;
-      const nm = g.s.candidate?.name || 'Кандидат';
       const msg = g.pressure === 2 ? `${nm} помітно напружується: відповідає коротше й обережніше.`
         : g.pressure === 4 ? `${nm} уже насторожі: відповідає сухо й мінімально, щирості в розмові майже не лишилося.` : '';
       if (msg) { await sleep(200); addNode('note', esc(msg)); g.log[g.log.length - 1].note = msg; }
