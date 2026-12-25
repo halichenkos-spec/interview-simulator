@@ -372,24 +372,29 @@
   }
 
   // Зв'язка перед поверненням до сильного питання — щоразу інша, щоб не звучало «Тоді спитаю інакше» шість разів.
-  const LEADS = ['Тоді спитаю інакше: ', 'Повернуся до важливого: ', 'Спитаю конкретніше: ', 'Уточню, що мене цікавить: ',
-    'Давайте на реальному прикладі: ', 'Перефразую: '];
+  // Нейтральні вступи: такі самі отримують і інші варіанти кроку-«дотиснути», тож вступ не видає правильної відповіді.
+  const LEADS = ['Зрозуміло. ', 'Окей. ', 'Добре. ', 'Ясно. ', 'Добре, тоді. '];
   // після «Звісно» / «Так, мабуть» — попросити доказ саме цієї відповіді
-  const LEADS_AGREED = ['Супер. А можете навести приклад? ', 'А чому ви так вважаєте? ', 'А на чому ґрунтується ваша думка? ',
-    'Добре. А якщо на реальному прикладі? '];
-  const LEADS_SORRY = ['Вибачте, це було зайве. Спитаю інакше: ', 'Вибачте, не те питання. Краще так: '];
-  function withLead(g, o) {
-    if (!o.probeAsk) return o;
-    // «На реальному прикладі» — лише коли питання справді просить випадок з життя
-    const real = /згадайте|пригадайте|приклад|випадок|ситуаці|опишіть|конкретн|був (продаж|маркет)|розкажіть про (людину|продаж|ініціативу|момент|місяць|амбітну)/i.test(o.probeAsk);
-    const list = o.probeRefused ? LEADS_SORRY : o.probeAgreed ? LEADS_AGREED : real ? LEADS : LEADS.filter((l) => !/прикладі/.test(l));
-    const key = o.probeRefused ? 'leadSorry' : o.probeAgreed ? 'leadAgreed' : 'lead';
-    const n = (g[key] = (g[key] || 0) + 1) - 1;
-    const lead = list[n % list.length];
-    // після «?» чи «.» у зв'язці питання починається з великої літери
-    const ask = /[?.]\s$/.test(lead) ? o.probeAsk.charAt(0).toUpperCase() + o.probeAsk.slice(1) : o.probeAsk;
-    return { ...o, text: lead + ask };
+  const LEADS_AGREED = ['Супер. ', 'Ясно. ', 'Окей. ', 'Зрозуміло. '];
+  const LEADS_SORRY = ['Добре, не будемо про це. ', 'Гаразд, тоді про інше. '];
+  const HAS_LEAD = /^(Зрозуміло|Добре|Розумію|Окей|Ясно|Гаразд|Супер|Тоді спитаю|Скажу простіше)/;
+  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  // Крок-«дотиснути»: сильне питання і решта варіантів отримують різні нейтральні вступи з одного набору.
+  function withLeads(g, opts) {
+    const p = opts.find((o) => o.probeAsk);
+    if (!p) return opts;
+    const list = p.probeRefused ? LEADS_SORRY : p.probeAgreed ? LEADS_AGREED : LEADS;
+    const key = p.probeRefused ? 'leadSorry' : p.probeAgreed ? 'leadAgreed' : 'lead';
+    const n0 = (g[key] = (g[key] || 0) + 1) - 1;
+    return opts.map((o, k) => {
+      const lead = list[(n0 + k) % list.length];
+      if (o.probeAsk) return { ...o, text: lead + cap(p.probeAgreed && !/приклад|згадайте|пригадайте/i.test(o.probeAsk) ? 'а можете навести приклад? ' + cap(o.probeAsk) : o.probeAsk) };
+      if (p.probeRefused) return { ...o, text: lead + cap(o.text.replace(/^(Зрозуміло|Добре|Розумію)\.\s*/, '')) };
+      if (HAS_LEAD.test(o.text)) return o;
+      return { ...o, text: lead + o.text };
+    });
   }
+
 
   async function enterStep(id, resumed) {
     const g = game; if (!resumed) id = pickVariant(g, id);
@@ -405,7 +410,7 @@
       if (st.say) { g.waiting = true; await candidateSays(st.say, st.speaker); g.waiting = false; }
     }
     if (game !== g) return;
-    g.shuffled = g.shuffled && g.shuffled.id === id ? g.shuffled : { id, opts: shuffle(dedupeJumps(g, st).map((o) => withLead(g, recall(g, o)))) };
+    g.shuffled = g.shuffled && g.shuffled.id === id ? g.shuffled : { id, opts: shuffle(withLeads(g, dedupeJumps(g, st).map((o) => recall(g, o)))) };
     renderChoices();
   }
 
