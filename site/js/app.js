@@ -543,34 +543,72 @@
   // ---------- голосовий режим ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const voiceOn = () => localStorage.getItem(LS_VOICE) === '1';
-  let rec = null;
-  function stopListening() { if (rec) { try { rec.abort(); } catch { /* */ } rec = null; } const m = document.getElementById('mic'); if (m) m.classList.remove('live'); }
+  // Слухаємо, доки керуючий не замовкне на PAUSE_MS. Android сам обриває розпізнавання на короткій паузі —
+  // тоді тихо перезапускаємо і дописуємо текст. Повторне натискання 🎤 завершує одразу.
+  const PAUSE_MS = 3000;      // тиша після останнього слова, після якої зараховуємо
+  const WAIT_FIRST_MS = 8000; // скільки чекаємо першого слова
+  let rec = null;             // поточний сеанс слухання
+  function stopListening() {
+    const L = rec; if (!L) return;
+    rec = null; clearTimeout(L.timer);
+    try { L.r && L.r.abort(); } catch { /* */ }
+    const m = document.getElementById('mic'); if (m) m.classList.remove('live');
+  }
   function toggleListening() {
-    if (rec) return stopListening();
-    const heard = document.getElementById('heard'); const mic = document.getElementById('mic');
-    const r = new SR(); rec = r;
-    r.lang = 'uk-UA'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 3;
-    let finalText = ''; let alts = [];
-    mic.classList.add('live'); heard.textContent = 'Слухаю…';
+    if (rec) return finishListening(rec);
+    const L = rec = { done: '', part: '', alts: [], chunks: 0, heardAny: false, timer: null, r: null, errorText: '' };
+    document.getElementById('mic').classList.add('live');
+    showHeard(L);
+    armTimer(L, WAIT_FIRST_MS);
+    startChunk(L);
+  }
+  const fullText = (L) => (L.done + ' ' + L.part).replace(/\s+/g, ' ').trim();
+  function showHeard(L, msg) {
+    const heard = document.getElementById('heard'); if (!heard) return;
+    const t = fullText(L);
+    heard.innerHTML = msg ? esc(msg) : t
+      ? `${esc(t)}<span class="listen-tip">Договорюйте спокійно. Після паузи ${PAUSE_MS / 1000} с — зарахую. Натисніть 🎤, щоб завершити раніше.</span>`
+      : 'Слухаю… Говоріть.';
+  }
+  function armTimer(L, ms) { clearTimeout(L.timer); L.timer = setTimeout(() => finishListening(L), ms); }
+  function startChunk(L) {
+    if (rec !== L) return;
+    const r = new SR(); L.r = r;
+    r.lang = 'uk-UA'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 3; // continuous на Android дублює текст — надійніше короткі шматки
     r.onresult = (e) => {
-      let txt = '';
-      for (const res of e.results) txt += res[0].transcript;
-      heard.textContent = txt;
+      if (rec !== L || L.r !== r) return;
+      let fin = '', part = '';
+      for (const res of e.results) { if (res.isFinal) fin += ' ' + res[0].transcript; else part += ' ' + res[0].transcript; }
       const last = e.results[e.results.length - 1];
-      if (last.isFinal) { finalText = txt; alts = [...last].map((a) => a.transcript); }
+      if (last && last.isFinal) L.alts = [...last].map((x) => x.transcript);
+      L.part = (fin + ' ' + part).trim();
+      L.heardAny = true; L.errorText = '';
+      showHeard(L);
+      armTimer(L, PAUSE_MS); // заговорили — відлік тиші спочатку
     };
     r.onerror = (e) => {
-      heard.textContent = e.error === 'not-allowed' || e.error === 'service-not-allowed'
-        ? 'Немає доступу до мікрофона. Дозвольте його в налаштуваннях браузера або напишіть питання.'
-        : e.error === 'no-speech' ? 'Нічого не почув. Натисніть 🎤 і говоріть.' : e.error === 'network' ? 'Розпізнаванню потрібен інтернет.' : 'Не вдалося розпізнати. Спробуйте ще раз.';
+      if (rec !== L) return;
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { stopListening(); showHeard(L, 'Немає доступу до мікрофона. Дозвольте його в налаштуваннях браузера або напишіть питання.'); }
+      else if (e.error === 'network') { stopListening(); showHeard(L, 'Розпізнаванню потрібен інтернет.'); }
+      // no-speech / aborted — просто перезапустимо в onend
     };
     r.onend = () => {
-      if (rec !== r) return;
-      rec = null; mic.classList.remove('live');
-      if (finalText.trim()) handleSaid(finalText.trim(), 'voice', alts);
-      else if (heard.textContent === 'Слухаю…') heard.textContent = 'Нічого не почув. Натисніть 🎤 і говоріть.';
+      if (rec !== L || L.r !== r) return;
+      // шматок завершився: фіксуємо текст і слухаємо далі, доки не мине пауза
+      if (L.part) { L.done = (L.done + ' ' + L.part).trim(); L.chunks++; }
+      L.part = ''; L.r = null;
+      setTimeout(() => startChunk(L), 120);
     };
-    try { r.start(); } catch { rec = null; mic.classList.remove('live'); }
+    try { r.start(); } catch { setTimeout(() => startChunk(L), 400); }
+  }
+  function finishListening(L) {
+    if (rec !== L) return;
+    const text = fullText(L);
+    // альтернативи розпізнавання беремо, лише коли вся фраза — один шматок
+    const alts = L.chunks === 0 && !L.done ? L.alts : [];
+    stopListening();
+    if (text) handleSaid(text, 'voice', alts);
+    else showHeard(L, 'Нічого не почув. Натисніть 🎤 і говоріть.');
   }
 
   // Порівняння сказаного з варіантами: спільні «корені» слів (перші 5 літер), слова, що є в усіх варіантах, важать менше.

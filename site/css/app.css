@@ -348,3 +348,4 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .star-flow.pulse .sf { animation: together .7s ease-in-out both; }
 @keyframes together { 0%, 100% { transform: none; } 45% { transform: scale(1.03); } }
 }
+.heard .listen-tip { display: block; font-size: 11.5px; color: var(--muted); margin-top: 3px; }
