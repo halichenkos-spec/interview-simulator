@@ -251,7 +251,7 @@ steps:
   cjf_sales_contra:
     stage: cjf
     options:
-      - text: "А був випадок, коли продаж не вдався? Що сталося і що ви змінили?"
+      - text: "Згадайте продаж, який не вдався. Що сталося і що ви змінили?"
         points: 2
         values: [trader]
         contra: { sales: [S, T, A, R] }
