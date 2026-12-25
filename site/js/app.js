@@ -16,7 +16,7 @@
     { k: 'S', t: 'Ситуація' }, { k: 'T', t: 'Завдання' }, { k: 'A', t: 'Дії самого кандидата' }, { k: 'R', t: 'Результат у цифрах і висновки' },
   ];
   const VALUES = [
-    { id: 'trader', t: 'Торговець', d: 'клієнтоорієнтований, бережливий, надійний, цілеспрямований, професійний' },
+    { id: 'trader', t: 'Торговець', d: 'орієнтований на покупця, бережливий, надійний, цілеспрямований, професійний' },
     { id: 'colleague', t: 'Колега', d: 'готовий допомогти, поважає колег, гнучкий, відкритий і чесний, позитивний' },
     { id: 'spirit', t: 'Командний дух', d: 'відданий, лояльний, готовий співпрацювати, висловлює думку, представник JYSK' },
   ];
@@ -372,18 +372,29 @@
   }
 
   // Зв'язка перед поверненням до сильного питання — щоразу інша, щоб не звучало «Тоді спитаю інакше» шість разів.
-  const LEADS = ['Тоді спитаю інакше: ', 'Повернуся до важливого: ', 'Спитаю конкретніше: ', 'Уточню, що мене цікавить: ',
-    'Давайте на реальному прикладі: ', 'Перефразую: '];
-  const LEADS_SORRY = ['Вибачте, це було зайве. Спитаю інакше: ', 'Вибачте, не те питання. Краще так: '];
-  function withLead(g, o) {
-    if (!o.probeAsk) return o;
-    // «На реальному прикладі» — лише коли питання справді просить випадок з життя
-    const real = /згадайте|пригадайте|приклад|випадок|ситуаці|опишіть|конкретн|був (продаж|маркет)|розкажіть про (людину|продаж|ініціативу|момент|місяць|амбітну)/i.test(o.probeAsk);
-    const list = o.probeRefused ? LEADS_SORRY : real ? LEADS : LEADS.filter((l) => !/прикладі/.test(l));
-    const key = o.probeRefused ? 'leadSorry' : 'lead';
-    const n = (g[key] = (g[key] || 0) + 1) - 1;
-    return { ...o, text: list[n % list.length] + o.probeAsk };
+  // Нейтральні вступи: такі самі отримують і інші варіанти кроку-«дотиснути», тож вступ не видає правильної відповіді.
+  const LEADS = ['Зрозуміло. ', 'Окей. ', 'Добре. ', 'Ясно. ', 'Добре, тоді. '];
+  // після «Звісно» / «Так, мабуть» — попросити доказ саме цієї відповіді
+  const LEADS_AGREED = ['Супер. ', 'Ясно. ', 'Окей. ', 'Зрозуміло. '];
+  const LEADS_SORRY = ['Добре, не будемо про це. ', 'Гаразд, тоді про інше. '];
+  const HAS_LEAD = /^(Зрозуміло|Добре|Розумію|Окей|Ясно|Гаразд|Супер|Тоді спитаю|Скажу простіше)/;
+  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  // Крок-«дотиснути»: сильне питання і решта варіантів отримують різні нейтральні вступи з одного набору.
+  function withLeads(g, opts) {
+    const p = opts.find((o) => o.probeAsk);
+    if (!p) return opts;
+    const list = p.probeRefused ? LEADS_SORRY : p.probeAgreed ? LEADS_AGREED : LEADS;
+    const key = p.probeRefused ? 'leadSorry' : p.probeAgreed ? 'leadAgreed' : 'lead';
+    const n0 = (g[key] = (g[key] || 0) + 1) - 1;
+    return opts.map((o, k) => {
+      const lead = list[(n0 + k) % list.length];
+      if (o.probeAsk) return { ...o, text: lead + cap(p.probeAgreed && !/приклад|згадайте|пригадайте/i.test(o.probeAsk) ? 'а можете навести приклад? ' + cap(o.probeAsk) : o.probeAsk) };
+      if (p.probeRefused) return { ...o, text: lead + cap(o.text.replace(/^(Зрозуміло|Добре|Розумію)\.\s*/, '')) };
+      if (HAS_LEAD.test(o.text)) return o;
+      return { ...o, text: lead + o.text };
+    });
   }
+
 
   async function enterStep(id, resumed) {
     const g = game; if (!resumed) id = pickVariant(g, id);
@@ -399,11 +410,21 @@
       if (st.say) { g.waiting = true; await candidateSays(st.say, st.speaker); g.waiting = false; }
     }
     if (game !== g) return;
-    g.shuffled = g.shuffled && g.shuffled.id === id ? g.shuffled : { id, opts: shuffle(dedupeJumps(g, st).map((o) => withLead(g, o))) };
+    g.shuffled = g.shuffled && g.shuffled.id === id ? g.shuffled : { id, opts: shuffle(withLeads(g, dedupeJumps(g, st).map((o) => recall(g, o)))) };
     renderChoices();
   }
 
   // Перескок на іншу тему (хобі, графік, плани…) — кожен вид показуємо щонайбільше раз за співбесіду: повтор підміняємо іншим.
+  // Повернення до сказаного: якщо кандидат на цьому шляху справді це сказав (if_said.match у його репліках),
+  // варіант підміняється полями з if_said — так «ви казали…» звучить лише там, де це прозвучало.
+  function recall(g, o) {
+    const w = o.if_said; if (!w) return o;
+    const heard = g.log.some((l) => (l.reply || '').includes(w.match));
+    if (!heard) return o;
+    const { match, ...rest } = w;
+    return { ...o, ...rest, if_said: undefined };
+  }
+
   function dedupeJumps(g, st) {
     const opts = arr(st.options); const here = new Set();
     return opts.map((o) => {
@@ -422,6 +443,8 @@
 
   // Після тиску кандидат закривається і лишається таким до кінця: з 2-го жорсткого питання слабкі питання
   // отримують одне сухе речення (власне питання кандидата лишається), з 4-го — і на сильні без захвату.
+  const PRESSURE = /тиск|звинувач|знецін|дискримін|особист|припущ|принизл|принижу|фамільяр|не по суті|вікова|на вік|про сім|підозр|оцінка до рішення/i;
+  const DRIFT = /за (його|її) темою|за темою|перескок|збили розмову|віддали розмову|відступом|гроші|зарплат/i;
   function guarded(o, p) {
     if (!o.reply || p < 2) return o.reply;
     const weak = o.points <= 0 || !!o.jump;
@@ -499,9 +522,14 @@
     await sleep(350);
     if (reply) await candidateSays(reply, st.speaker);
     if (o.note) { await sleep(200); arr(o.note).forEach((n) => addNode('note', esc(n))); }
-    if (o.points <= -2) {
+    const nm = g.s.candidate?.name || 'Кандидат';
+    // напружується лише від тиску (звинувачення, знецінення, особисте); коли керуючий підіграв чи пішов за темою кандидата — інша реакція
+    if (o.points <= -2 && !PRESSURE.test(o.feedback || '') && DRIFT.test(o.feedback || '')) {
+      g.drift = (g.drift || 0) + 1;
+      if (g.drift === 2) { const msg = `${nm} охоче говорить про своє, а про роботу в магазині ви поки нічого не дізналися.`; await sleep(200); addNode('note', esc(msg)); g.log[g.log.length - 1].note = msg; }
+    }
+    if (o.points <= -2 && PRESSURE.test(o.feedback || '')) {
       g.pressure += 1;
-      const nm = g.s.candidate?.name || 'Кандидат';
       const msg = g.pressure === 2 ? `${nm} помітно напружується: відповідає коротше й обережніше.`
         : g.pressure === 4 ? `${nm} уже насторожі: відповідає сухо й мінімально, щирості в розмові майже не лишилося.` : '';
       if (msg) { await sleep(200); addNode('note', esc(msg)); g.log[g.log.length - 1].note = msg; }
@@ -932,7 +960,7 @@
       <main class="scroll"><div class="about">
         <p><b>Мета:</b> допомогти керуючим, передусім новим, знаходити продавців-консультантів з потенціалом — тих, хто хоче рости і в майбутньому може стати талантом. Тому у фазі «Майбутнє» завжди перевіряйте, чи хоче кандидат розвиватися.</p>
         <p><b>Складність кандидатів:</b> ${LEVELS.map((l) => `<b>${l.t.split(' ')[0].toLowerCase()}</b> — ${l.d.charAt(0).toLowerCase() + l.d.slice(1)}`).join(' ')}</p>
-        <p><b>Принцип:</b> рішення про кандидата — лише на основі фактів і конкретних доказів, а не інтуїції. Customer First: кандидат, навіть після відмови, залишається нашим клієнтом.</p>
+        <p><b>Принцип:</b> рішення про кандидата — лише на основі фактів і конкретних доказів, а не інтуїції. Customer First: кандидат, навіть після відмови, залишається нашим покупцем.</p>
         <p><b>Фази інтерв'ю:</b> співбесіда в грі починається одразу з привітання; резюме — коротка довідка перед стартом. Сьогодення (контакт, коротко про JYSK, чому в пошуку зараз) → Минуле (кар'єрний шлях за хронологією) → CJF → Майбутнє → Особисте, питання кандидата і наступні кроки. У кінці — розбір: які питання були помилкою, що варто було спитати замість них і що лишилося неперевіреним.</p>
         <p><b>STAR — для кожної критичної вимоги (CJF):</b></p>
         <ul><li><b>S</b> — конкретна ситуація в минулому;</li><li><b>T</b> — завдання чи проблема;</li><li><b>A</b> — дії саме кандидата («я», а не «ми»);</li><li><b>R</b> — вимірюваний результат і висновки.</li></ul>

@@ -153,16 +153,16 @@ function expandVariants(s) {
 // Кандидат відповідає першим реченням своєї сильної відповіді — видно, що бракує. Ключ — id кроку без ~N.
 const STAR_NEAR = 'Близько: ви спитали, чи було таке, а не що саме зробив кандидат і чим закінчилося. Почули лише ситуацію.';
 const NEAR = {
-  cjf_sales: ['Чи траплялося вам продати більше, ніж людина планувала? Коли це було?', STAR_NEAR],
-  cjf_sales_contra: ['А чи бував у вас продаж, який не вдався? Коли це було?', STAR_NEAR],
-  cjf_open: ['Чи доводилося вам швидко знаходити спільну мову з новими людьми? Де це було?', STAR_NEAR],
-  cjf_open_contra: ['А чи бувало, що ви з кимось не погоджувалися? З ким це було?', STAR_NEAR],
-  cjf_energy: ['Чи бувало, що ви щось зробили, хоча вас ніхто не просив? Коли це було?', STAR_NEAR],
-  cjf_energy_contra: ['А чи бувало, що комусь терміново потрібна була ваша допомога? Коли це було?', STAR_NEAR],
-  val_client: ['Чи бувало, що людина була вам особливо вдячна? Що це була за ситуація?', STAR_NEAR],
-  val_reliable: ['А чи бувало, що ви не встигали щось зробити вчасно? Коли це було?', STAR_NEAR],
-  val_change: ['Чи бувало, що ваші плани раптом змінилися? Коли це було?', STAR_NEAR],
-  val_voice: ['Чи бувало, що ви пропонували, як зробити краще? Коли це було?', STAR_NEAR],
+  cjf_sales: ['Чи траплялося вам продати більше, ніж людина планувала?', STAR_NEAR],
+  cjf_sales_contra: ['А чи бував у вас продаж, який не вдався?', STAR_NEAR],
+  cjf_open: ['Чи доводилося вам швидко знаходити спільну мову з новими людьми?', STAR_NEAR],
+  cjf_open_contra: ['А чи бувало, що ви з кимось не погоджувалися?', STAR_NEAR],
+  cjf_energy: ['Чи бувало, що ви щось зробили, хоча вас ніхто не просив?', STAR_NEAR],
+  cjf_energy_contra: ['А чи бувало, що комусь терміново потрібна була ваша допомога?', STAR_NEAR],
+  val_client: ['Чи бувало, що людина була вам особливо вдячна?', STAR_NEAR],
+  val_reliable: ['А чи бувало, що ви не встигали щось зробити вчасно?', STAR_NEAR],
+  val_change: ['А часто бувало, що плани змінювалися в останній момент?', STAR_NEAR],
+  val_voice: ['Чи бувало, що ви пропонували, як зробити краще?', STAR_NEAR],
   past_2: ['А що хорошого про вас сказав би керівник чи викладач?', 'Добре питання, але лише про хороше: над чим людині варто попрацювати, не дізналися.'],
   future_2: ['А що вас найбільше мотивує в роботі?', 'Добре питання, але без другої половини: чого кандидат чекає від керівника, не дізналися.', /керівник/],
   future_3: ['А чого б ви хотіли навчитися в компанії?', 'Близько, але це лише про бажання: що саме людина готова для цього робити, не дізналися.'],
@@ -237,8 +237,13 @@ function addProbes(s) {
       const refused = /не хоті|не хочу|не буду|не готов/i.test(asArray(o.reply).join(' '));
       // probe_lead: власний місток до сильного питання (напр. після зарплати — «Зрозуміло. А крім зарплати, …»), без зміни зв'язок.
       const ownLead = hrWord ? 'Скажу простіше: ' : o.probe_lead; delete o.probe_lead;
+      // Кандидат лише погодився («Звісно», «Так, мабуть») — шанс виправитися: попросити доказ саме цієї відповіді.
+      const agreed = !hrWord && !refused && st.stage === 'cjf' && !/пам'ята|а ще/i.test(asArray(o.reply).join(' ')) && /згадайте|пригадайте|приклад|випадок|ситуаці|опишіть|розкажіть/i.test(String(best.text)) && asArray(o.reply).join(' ').length < 45 &&
+        /^(Ну[.…]*\s*)?(так|звісно|звичайно|точно|стопудово|ага|ні|майже|практично|дякую|ще й як|без сумнівів|та звісно|ніби так|мабуть|ой, так|так-так)/i.test(asArray(o.reply).join(' ').trim());
       const lead = ownLead || (refused ? 'Вибачте, це було зайве. Спитаю інакше: ' : 'Тоді спитаю інакше: ');
-      const ask = hrWord ? lead + 'розкажіть, як усе було: що сталося, що ви зробили і що сказали?' : lead + (/^[A-ZА-ЯІЇЄҐ]([a-zа-яіїєґ']|\s)/.test(best.text) && !/^(JYSK|IT)\b/.test(best.text) ? lower(best.text) : best.text);
+      // авторський місток «Тепер про …» у тексті сильного питання після «Тоді спитаю інакше» не потрібен
+      const bt = String(best.text).replace(/^Тепер (трохи )?про [^.?!]*\.\s+/, '');
+      const ask = hrWord ? lead + 'розкажіть, як усе було: що сталося, що ви зробили і що сказали?' : lead + (/^[A-ZА-ЯІЇЄҐ]([a-zа-яіїєґ']|\s)/.test(bt) && !/^(JYSK|IT)\b/.test(bt) ? lower(bt) : bt);
       // Інші слабкі питання цього ж кроку — правдоподібні альтернативи, а не очевидне «рухаймося далі».
       const others = st.options.filter((x) => x !== best && x !== o).map((x) => ({ ...x, next: origNext.get(x) }));
       const pool = s.jumps.filter((j) => !(st.stage === 'future' && j.jump === 'future'));
@@ -255,13 +260,14 @@ function addProbes(s) {
         stage: st.stage,
         options: [
           // probeAsk/probeRefused: app.js підставляє щоразу іншу зв'язку («Тоді спитаю інакше», «Повернуся до важливого»…).
-          { text: ask, probeAsk: ownLead ? undefined : ask.slice(lead.length), probeRefused: refused || undefined, points: 1,
+          { text: ask, probeAsk: ownLead ? undefined : ask.slice(lead.length), probeRefused: refused || undefined, probeAgreed: agreed || undefined, points: 1,
             feedback: hrWord ? 'Ви сказали те саме простими словами і почули, як усе було насправді. Наступного разу питайте так одразу.'
+              : agreed ? 'Виправилися: після навідного питання не прийняли «так» на віру, а попросили доказ. Наступного разу питайте так одразу.'
               : 'Ви повернулися до суті і поставили сильне питання. Наступного разу питайте так одразу.',
             reply: best.reply, evidence: best.evidence, contra: best.contra, covers: best.covers, values: best.values, next: best.next },
           // Майже правильний + інше слабке питання цього кроку; перескок — лише коли чогось бракує.
           ...(near ? [near] : []),
-          ...others.slice(0, hrWord ? 0 : 1).map((x) => ({ text: x.text, points: Math.min(Number(x.points) || 0, 0), feedback: x.feedback, reply: x.reply, next: x.next })),
+          ...others.slice(0, hrWord ? 0 : 1).map((x) => ({ text: x.text, points: agreed ? -1 : Math.min(Number(x.points) || 0, 0), feedback: agreed ? 'Можна було виправити навідне питання і попросити приклад, а ви пішли далі.' : x.feedback, reply: x.reply, next: x.next })),
           jump,
         ].slice(0, 3).map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined))),
       };
