@@ -374,15 +374,21 @@
   // Зв'язка перед поверненням до сильного питання — щоразу інша, щоб не звучало «Тоді спитаю інакше» шість разів.
   const LEADS = ['Тоді спитаю інакше: ', 'Повернуся до важливого: ', 'Спитаю конкретніше: ', 'Уточню, що мене цікавить: ',
     'Давайте на реальному прикладі: ', 'Перефразую: '];
+  // після «Звісно» / «Так, мабуть» — попросити доказ саме цієї відповіді
+  const LEADS_AGREED = ['Супер. А можете навести приклад? ', 'А чому ви так вважаєте? ', 'А на чому ґрунтується ваша думка? ',
+    'Добре. А якщо на реальному прикладі? '];
   const LEADS_SORRY = ['Вибачте, це було зайве. Спитаю інакше: ', 'Вибачте, не те питання. Краще так: '];
   function withLead(g, o) {
     if (!o.probeAsk) return o;
     // «На реальному прикладі» — лише коли питання справді просить випадок з життя
     const real = /згадайте|пригадайте|приклад|випадок|ситуаці|опишіть|конкретн|був (продаж|маркет)|розкажіть про (людину|продаж|ініціативу|момент|місяць|амбітну)/i.test(o.probeAsk);
-    const list = o.probeRefused ? LEADS_SORRY : real ? LEADS : LEADS.filter((l) => !/прикладі/.test(l));
-    const key = o.probeRefused ? 'leadSorry' : 'lead';
+    const list = o.probeRefused ? LEADS_SORRY : o.probeAgreed ? LEADS_AGREED : real ? LEADS : LEADS.filter((l) => !/прикладі/.test(l));
+    const key = o.probeRefused ? 'leadSorry' : o.probeAgreed ? 'leadAgreed' : 'lead';
     const n = (g[key] = (g[key] || 0) + 1) - 1;
-    return { ...o, text: list[n % list.length] + o.probeAsk };
+    const lead = list[n % list.length];
+    // після «?» чи «.» у зв'язці питання починається з великої літери
+    const ask = /[?.]\s$/.test(lead) ? o.probeAsk.charAt(0).toUpperCase() + o.probeAsk.slice(1) : o.probeAsk;
+    return { ...o, text: lead + ask };
   }
 
   async function enterStep(id, resumed) {

@@ -237,8 +237,13 @@ function addProbes(s) {
       const refused = /не хоті|не хочу|не буду|не готов/i.test(asArray(o.reply).join(' '));
       // probe_lead: власний місток до сильного питання (напр. після зарплати — «Зрозуміло. А крім зарплати, …»), без зміни зв'язок.
       const ownLead = hrWord ? 'Скажу простіше: ' : o.probe_lead; delete o.probe_lead;
+      // Кандидат лише погодився («Звісно», «Так, мабуть») — шанс виправитися: попросити доказ саме цієї відповіді.
+      const agreed = !hrWord && !refused && st.stage === 'cjf' && !/пам'ята|а ще/i.test(asArray(o.reply).join(' ')) && /згадайте|пригадайте|приклад|випадок|ситуаці|опишіть|розкажіть/i.test(String(best.text)) && asArray(o.reply).join(' ').length < 45 &&
+        /^(Ну[.…]*\s*)?(так|звісно|звичайно|точно|стопудово|ага|ні|майже|практично|дякую|ще й як|без сумнівів|та звісно|ніби так|мабуть|ой, так|так-так)/i.test(asArray(o.reply).join(' ').trim());
       const lead = ownLead || (refused ? 'Вибачте, це було зайве. Спитаю інакше: ' : 'Тоді спитаю інакше: ');
-      const ask = hrWord ? lead + 'розкажіть, як усе було: що сталося, що ви зробили і що сказали?' : lead + (/^[A-ZА-ЯІЇЄҐ]([a-zа-яіїєґ']|\s)/.test(best.text) && !/^(JYSK|IT)\b/.test(best.text) ? lower(best.text) : best.text);
+      // авторський місток «Тепер про …» у тексті сильного питання після «Тоді спитаю інакше» не потрібен
+      const bt = String(best.text).replace(/^Тепер (трохи )?про [^.?!]*\.\s+/, '');
+      const ask = hrWord ? lead + 'розкажіть, як усе було: що сталося, що ви зробили і що сказали?' : lead + (/^[A-ZА-ЯІЇЄҐ]([a-zа-яіїєґ']|\s)/.test(bt) && !/^(JYSK|IT)\b/.test(bt) ? lower(bt) : bt);
       // Інші слабкі питання цього ж кроку — правдоподібні альтернативи, а не очевидне «рухаймося далі».
       const others = st.options.filter((x) => x !== best && x !== o).map((x) => ({ ...x, next: origNext.get(x) }));
       const pool = s.jumps.filter((j) => !(st.stage === 'future' && j.jump === 'future'));
@@ -255,13 +260,14 @@ function addProbes(s) {
         stage: st.stage,
         options: [
           // probeAsk/probeRefused: app.js підставляє щоразу іншу зв'язку («Тоді спитаю інакше», «Повернуся до важливого»…).
-          { text: ask, probeAsk: ownLead ? undefined : ask.slice(lead.length), probeRefused: refused || undefined, points: 1,
+          { text: ask, probeAsk: ownLead ? undefined : ask.slice(lead.length), probeRefused: refused || undefined, probeAgreed: agreed || undefined, points: 1,
             feedback: hrWord ? 'Ви сказали те саме простими словами і почули, як усе було насправді. Наступного разу питайте так одразу.'
+              : agreed ? 'Виправилися: після навідного питання не прийняли «так» на віру, а попросили доказ. Наступного разу питайте так одразу.'
               : 'Ви повернулися до суті і поставили сильне питання. Наступного разу питайте так одразу.',
             reply: best.reply, evidence: best.evidence, contra: best.contra, covers: best.covers, values: best.values, next: best.next },
           // Майже правильний + інше слабке питання цього кроку; перескок — лише коли чогось бракує.
           ...(near ? [near] : []),
-          ...others.slice(0, hrWord ? 0 : 1).map((x) => ({ text: x.text, points: Math.min(Number(x.points) || 0, 0), feedback: x.feedback, reply: x.reply, next: x.next })),
+          ...others.slice(0, hrWord ? 0 : 1).map((x) => ({ text: x.text, points: agreed ? -1 : Math.min(Number(x.points) || 0, 0), feedback: agreed ? 'Можна було виправити навідне питання і попросити приклад, а ви пішли далі.' : x.feedback, reply: x.reply, next: x.next })),
           jump,
         ].slice(0, 3).map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined))),
       };
