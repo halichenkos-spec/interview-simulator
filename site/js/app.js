@@ -854,8 +854,9 @@
         <div class="stage-sum">${scenarioStages(s).map((st) => `<div><b>${r.stageScores[st.id] != null ? signed(r.stageScores[st.id]) : '—'}</b>${st.short}</div>`).join('')}</div>
 
 
-        <div class="section-title">Уся співбесіда крок за кроком</div>
+        <details class="log-toggle"><summary class="secondary"><span class="lt-open">Уся співбесіда крок за кроком</span><span class="lt-close">Згорнути співбесіду</span></summary>
         ${r.log.map(logItem).join('')}
+        </details>
 
         <button class="primary" data-restart="${esc(s.id)}">Пройти ще раз</button>
         <button class="secondary" id="copyDialog">Скопіювати весь діалог для розбору</button>

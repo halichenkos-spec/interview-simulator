@@ -282,8 +282,11 @@ function addProbes(s) {
             reply: best.reply, evidence: best.evidence, contra: best.contra, covers: best.covers, values: best.values, next: best.next },
           // Майже правильний + інше слабке питання цього кроку; перескок — лише коли чогось бракує.
           ...(near ? [near] : []),
-          ...others.slice(0, hrWord ? 0 : 1).map((x) => ({ text: x.text, points: agreed ? -1 : Math.min(Number(x.points) || 0, 0), feedback: agreed ? 'Можна було виправити навідне питання і попросити приклад, а ви пішли далі.' : x.feedback, reply: x.reply, next: x.next })),
+          // третім — справді слабке: інший 0-варіант кроку тут не повторюємо (тоді — перескок)
+          ...others.filter((x) => (Number(x.points) || 0) < 0).slice(0, hrWord ? 0 : 1).map((x) => ({ text: x.text, points: agreed ? -1 : Math.min(Number(x.points) || 0, 0), feedback: agreed ? 'Можна було виправити навідне питання і попросити приклад, а ви пішли далі.' : x.feedback, reply: x.reply, next: x.next })),
           jump,
+          // якщо варіантів бракує — інший 0-варіант кроку (вже без мінуса не лишимося: перескок вище)
+          ...others.filter((x) => (Number(x.points) || 0) >= 0).slice(0, 1).map((x) => ({ text: x.text, points: Math.min(Number(x.points) || 0, 0), feedback: x.feedback, reply: x.reply, next: x.next })),
         ].slice(0, 3).map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined))),
       };
       o.next = pid;
