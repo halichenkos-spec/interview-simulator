@@ -125,6 +125,24 @@ function validate(file, s) {
 // гіпотетичне, шаблонне) і отримав загальну відповідь, наступним кроком він може повернутися
 // до суті: +1 і реальна відповідь кандидата (як на сильне питання), або прийняти шаблон: −1.
 // Вимкнути для варіанта: probe: false.
+// «Повірити на слово» в кроці-уточненні: слабкий варіант під тему кроку, без перескоку на чужу тему.
+const BELIEVE = {
+  cjf_sales: ['Чудово, продавати ви, бачу, вмієте.', 'Добре, з продажами у вас усе гаразд.'],
+  cjf_sales_contra: ['Добре, головне, що без серйозних помилок.', 'Ну, буває, у всіх не все виходить.'],
+  cjf_open: ['Чудово, з людьми ви, бачу, ладнаєте.', 'Добре, отже, з новими людьми вам легко.'],
+  cjf_open_contra: ['Добре, головне, що без конфліктів.', 'Чудово, вмієте домовлятися, це важливо.'],
+  cjf_energy: ['Чудово, ініціатива — це те, що нам треба.', 'Добре, бачу, ви людина діяльна.'],
+  cjf_energy_contra: ['Чудово, команді завжди потрібна така людина.', 'Добре, допомагати колегам — це правильно.'],
+  cjf_sales_real: ['Гаразд, тоді на маркеті у вас усе виходило.', 'Ну, раз так, то й добре.'],
+  val_client_real: ['Гаразд, ви, бачу, уважні до людей.', 'Ну, раз так, то й добре.'],
+  val_client: ['Чудово, покупцям із вами пощастить.', 'Добре, турбота про людей — це головне.'],
+  val_reliable: ['Добре, на вас, бачу, можна покластися.', 'Чудово, відповідальність — це важливо.'],
+  val_change: ['Добре, до змін ви, бачу, готові.', 'Чудово, гнучкість у нас знадобиться.'],
+  val_voice: ['Чудово, ідеї в нас завжди вітаються.', 'Добре, сміливо кажете, що думаєте.'],
+  '': ['Чудово, саме так і має бути.', 'Добре, я вам вірю.'],
+};
+const believeFor = (id) => BELIEVE[Object.keys(BELIEVE).filter((k) => k && id.startsWith(k)).sort((a, b) => b.length - a.length)[0] || ''];
+const BELIEVE_REPLY = ['Ага.', 'Дякую.', 'Ну так.'];
 const PROBE_SKIP = /перескок|не стосується|іншу тему|збили|пішли за|самі віддали|дискримін|не для CJF|не про CJF|не доказ|Деталь/i;
 // Варіанти кроку: variants: [ { options: [...] } | { texts: ["нове формулювання 1-го варіанта", null, ...] } | { best: { text, reply, next… } } ].
 // Кожен варіант стає окремим кроком «id~N»; гра в кожній співбесіді обирає випадково крок або один з його варіантів.
@@ -246,6 +264,9 @@ function addProbes(s) {
       // Кандидат лише погодився («Звісно», «Так, мабуть») — шанс виправитися: попросити доказ саме цієї відповіді.
       const agreed = !hrWord && !refused && st.stage === 'cjf' && !/пам'ята|а ще/i.test(asArray(o.reply).join(' ')) && /згадайте|пригадайте|приклад|випадок|ситуаці|опишіть|розкажіть/i.test(String(best.text)) && asArray(o.reply).join(' ').length < 45 &&
         /^(Ну[.…]*\s*)?(так|звісно|звичайно|точно|стопудово|ага|ні|майже|практично|дякую|ще й як|без сумнівів|та звісно|ніби так|мабуть|ой, так|так-так)/i.test(asArray(o.reply).join(' ').trim());
+      // Шанс виправитися лише там, де він стикується з відповіддю кандидата: після навідного/закритого питання
+      // і згоди («Звісно», «Так») — попросити приклад; після HR-слова — сказати простіше. Інакше — далі за планом.
+      if (!agreed && !hrWord) return;
       const lead = ownLead || (refused ? 'Вибачте, це було зайве. Спитаю інакше: ' : 'Тоді спитаю інакше: ');
       // авторський місток «Тепер про …» у тексті сильного питання після «Тоді спитаю інакше» не потрібен
       const bt = String(best.text).replace(/^Тепер (трохи )?про [^.?!]*\.\s+/, '');
@@ -254,9 +275,7 @@ function addProbes(s) {
       const others = st.options.filter((x) => x !== best && x !== o).map((x) => ({ ...x, next: origNext.get(x) }))
         // «шанс виправитися»: інший варіант має бути слабким, а не ще однією спробою виправитися (HR-слово за +1)
         .sort((x, y) => (Number(x.points) || 0) - (Number(y.points) || 0));
-      const pool = s.jumps.filter((j) => !(st.stage === 'future' && j.jump === 'future'));
       const hash = [...pid].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-      const jump = { ...pool[hash % pool.length], points: -1, next: o.next };
       // Майже правильний варіант (0): схоже, але половинчасте питання — щоб правильний не вгадувався.
       const nd0 = st.near === false ? null : NEAR[id.split('~')[0]];
       // Свій текст майже правильного під досвід кандидата: `near: "…"` у кроці.
@@ -283,10 +302,10 @@ function addProbes(s) {
           // Майже правильний + інше слабке питання цього кроку; перескок — лише коли чогось бракує.
           ...(near ? [near] : []),
           // третім — справді слабке: інший 0-варіант кроку тут не повторюємо (тоді — перескок)
-          ...others.filter((x) => (Number(x.points) || 0) < 0).slice(0, hrWord ? 0 : 1).map((x) => ({ text: x.text, points: agreed ? -1 : Math.min(Number(x.points) || 0, 0), feedback: agreed ? 'Можна було виправити навідне питання і попросити приклад, а ви пішли далі.' : x.feedback, reply: x.reply, next: x.next })),
-          jump,
-          // якщо варіантів бракує — інший 0-варіант кроку (вже без мінуса не лишимося: перескок вище)
-          ...others.filter((x) => (Number(x.points) || 0) >= 0).slice(0, 1).map((x) => ({ text: x.text, points: Math.min(Number(x.points) || 0, 0), feedback: x.feedback, reply: x.reply, next: x.next })),
+          // слабке — повірити на слово (підбадьорити без підстав): стикується з будь-якою згодою кандидата,
+          // без перескоку на чужу тему і без повтору щойно показаних варіантів
+          ...((bl) => [bl[hash % 2], bl[(hash + 1) % 2]])(believeFor(id.split('~')[0])).slice(0, near ? 1 : 2)
+            .map((t) => ({ text: t, points: -1, feedback: agreed ? 'Повірили на слово: «так» скаже кожен. Можна було виправити навідне питання і попросити приклад.' : 'Прийняли розмиту відповідь: як усе було насправді, ви так і не почули.', reply: BELIEVE_REPLY[hash % BELIEVE_REPLY.length], next: origNext.get(o) })),
         ].slice(0, 3).map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined))),
       };
       o.next = pid;
@@ -294,6 +313,30 @@ function addProbes(s) {
   }
   Object.assign(s.steps, add);
   for (const st of Object.values(s.steps)) for (const o of asArray(st.options)) { delete o.otherTopic; delete o.hrOwn; }
+}
+
+// Перевірка стиків на всіх шляхах: той самий варіант не з'являється вдруге далі по розмові
+// (крім свідомого повернення до сильного питання після «так»), і жоден вид перескоку не трапляється двічі.
+function checkPaths(f, s) {
+  const st = s.steps;
+  const norm = (t) => String(t).replace(/^(Зрозуміло|Добре|Окей|Ясно|Супер|Гаразд)[.,]?\s*/, '').toLowerCase().replace(/[^а-яіїєґa-z0-9]/g, '');
+  const memo = {};
+  const reach = (id) => memo[id] ||= (() => {
+    const seen = new Set(); const q = [id];
+    while (q.length) { const x = q.pop(); for (const o of asArray(st[x]?.options)) for (const n of [o.next, ...asArray(st[o.next]?.alt)]) if (n && n !== 'end' && !seen.has(n)) { seen.add(n); q.push(n); } }
+    return seen;
+  })();
+  for (const [id, step] of Object.entries(st)) {
+    const mine = new Set(asArray(step.options).map((o) => norm(o.text)).filter((k) => k.length > 12));
+    const jumps = new Set(asArray(step.options).map((o) => o.jump).filter(Boolean));
+    for (const y of reach(id)) {
+      if (y === id) continue;
+      for (const o of asArray(st[y]?.options)) {
+        if (!o.probeAsk && mine.has(norm(o.text))) warn(f, `варіант повторюється на шляху ${id} → ${y}: «${String(o.text).slice(0, 60)}»`);
+        if (o.jump && jumps.has(o.jump)) warn(f, `перескок «${o.jump}» двічі на шляху ${id} → ${y}`);
+      }
+    }
+  }
 }
 
 const files = fs.readdirSync(SRC).filter((f) => /\.ya?ml$/i.test(f) && !f.startsWith('_')).sort();
@@ -325,6 +368,7 @@ for (const f of files) {
     if (seen.has(data.id)) { err(f, `id «${data.id}» вже використано в іншому файлі`); continue; }
     seen.add(data.id);
     if (data.draft) { console.log(`⏸  ${f}: чернетка (draft: true) — не публікується`); continue; }
+    checkPaths(f, data);
     scenarios.push(data);
     console.log(`✅ ${f}: «${data.title}» — кроків ${Object.keys(data.steps).length}, макс. бал ${data.maxScore}`);
   }
