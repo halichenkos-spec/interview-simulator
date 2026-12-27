@@ -85,6 +85,15 @@
     const rs = loadResults().filter((r) => r.id === id);
     return rs.length ? Math.max(...rs.map((r) => r.pct)) : null;
   }
+  // Помітне пояснення при ввімкненні голосу: саме зникає за ~4 с, дотик закриває раніше
+  function voicePopup() {
+    document.querySelectorAll('.voice-pop').forEach((x) => x.remove());
+    const d = document.createElement('div'); d.className = 'voice-pop'; d.setAttribute('role', 'status');
+    d.innerHTML = '<div class="vp-ico">🎤</div><b>Голосовий режим</b><p>Оберіть варіант і промовте його вголос. Натиснути на нього не можна.</p><div class="vp-bar"></div>';
+    const close = () => { d.classList.add('out'); setTimeout(() => d.remove(), 250); };
+    d.onclick = close;
+    app.appendChild(d); setTimeout(close, 4000);
+  }
   function toast(text) {
     const t = document.createElement('div'); t.className = 'toast'; t.textContent = text;
     app.appendChild(t); setTimeout(() => t.remove(), 2200);
@@ -303,7 +312,7 @@
       localStorage.setItem(LS_VOICE, on ? '1' : '0');
       e.currentTarget.classList.toggle('on', on);
       stopListening();
-      toast(on ? 'Голосовий режим: промовляйте питання' : 'Режим кнопок');
+      if (on) voicePopup(); else toast('Режим кнопок: обирайте варіант дотиком');
       if (!game.waiting && !game.finished) renderChoices();
     };
     document.getElementById('soundTg').onclick = (e) => {
