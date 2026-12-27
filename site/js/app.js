@@ -418,6 +418,8 @@
     const pool = (last.honest === 'open' ? ['Зрозуміло, дякую. '] : last.honest ? ACKS_HONEST : ACKS).filter((a) => !used.has(a)); // після історії про незгоду — без «чесно»: вона часто закінчується добре
     if (ACKS_PLAIN.has(last.ack) && last.ack === g.lastAck) return opts;
     let ack = last.ack && (ACKS_PLAIN.has(last.ack) || !used.has(last.ack)) ? last.ack : pool[0];
+    // своя стримана реакція вже звучала — не підміняти її радісною «Супер.» після невигідної історії
+    if (last.ack && ack !== last.ack && !ACKS.includes(last.ack)) ack = ACKS_HONEST.filter((a) => !used.has(a))[0] || 'Дякую. ';
     // «Дякую, що чесно розповіли. …Скажіть чесно: …» — не двічі «чесно» в одній репліці
     if (ack && /чесн/i.test(ack) && opts.some((o) => /чесн/i.test(o.text))) ack = used.has('Зрозуміло, дякую. ') ? null : 'Зрозуміло, дякую. ';
     if (!ack) return opts;
@@ -452,7 +454,7 @@
   // варіант підміняється полями з if_said — так «ви казали…» звучить лише там, де це прозвучало.
   function recall(g, o) {
     const w = o.if_said; if (!w) return o;
-    const heard = g.log.some((l) => (l.reply || '').includes(w.match));
+    const heard = g.log.some((l) => [].concat(w.match).some((m) => String(l.reply || '').includes(m)));
     if (!heard) return o;
     const { match, ...rest } = w;
     return { ...o, ...rest, if_said: undefined };
