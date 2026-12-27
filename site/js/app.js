@@ -402,6 +402,7 @@
   // `ack: "…"` — своя реакція.
   const ACKS = ['Супер. ', 'Гарний приклад, дякую. ', 'Чудово. ', 'Це сильно. ', 'Клас. ', 'Дякую, дуже наочно. '];
   const ACKS_HONEST = ['Дякую, що чесно розповіли. ', 'Цінно, що ви це визнаєте. ', 'Добре, що ви зробили з цього висновок. '];
+  const ACKS_PLAIN = new Set(['Добре. ', 'Зрозуміло. ', 'Дякую. ']); // нейтральні (Рус): можна повторювати, але не двічі поспіль
   const topicOf = (id) => String(id).split('~')[0].replace(/(_(p\d*|r|t|real|stuck|it|b\d+))+$/, '');
   function withAck(g, id, opts) {
     const last = g.log[g.log.length - 1];
@@ -411,9 +412,10 @@
     // своя реакція під історію (`ack` у варіанті) або загальна — без повторів у межах співбесіди
     const used = (g.acksUsed ||= new Set());
     const pool = (last.honest ? ACKS_HONEST : ACKS).filter((a) => !used.has(a));
-    const ack = last.ack && !used.has(last.ack) ? last.ack : pool[0];
+    if (ACKS_PLAIN.has(last.ack) && last.ack === g.lastAck) return opts;
+    const ack = last.ack && (ACKS_PLAIN.has(last.ack) || !used.has(last.ack)) ? last.ack : pool[0];
     if (!ack) return opts;
-    used.add(ack);
+    used.add(ack); g.lastAck = ack;
     g.ackAt = g.log.length;
     return opts.map((o) => ({ ...o, text: ack + o.text }));
   }
