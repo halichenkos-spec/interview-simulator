@@ -396,6 +396,28 @@
   }
 
 
+  // Жива зв'язка (ідея Руса): після гарного прикладу нова тема починається з короткої реакції — «Супер.», «Дякую, гарний приклад.».
+  // Вона спільна для всіх варіантів (показується над кнопками), тож нічого не підказує. Не після уточнень тієї ж теми,
+  // не там, де варіанти вже мають свій вступ, і не два кроки поспіль. `ack: false` у варіанті — без похвали (невигідна для кандидата історія),
+  // `ack: "…"` — своя реакція.
+  const ACKS = ['Супер. ', 'Гарний приклад, дякую. ', 'Чудово. ', 'Це сильно. ', 'Клас. ', 'Дякую, дуже наочно. '];
+  const ACKS_HONEST = ['Дякую, що чесно розповіли. ', 'Цінно, що ви це визнаєте. ', 'Добре, що ви зробили з цього висновок. '];
+  const topicOf = (id) => String(id).split('~')[0].replace(/(_(p\d*|r|t|real|stuck|it|b\d+))+$/, '');
+  function withAck(g, id, opts) {
+    const last = g.log[g.log.length - 1];
+    if (!last || !last.praise || String(id).includes('__') || topicOf(id) === topicOf(last.step)) return opts;
+    if (!last.ack && g.ackAt != null && g.log.length - g.ackAt < 2) return opts; // загальна реакція — не два кроки поспіль
+    if (opts.some((o) => HAS_LEAD.test(o.text) || o.probeAsk)) return opts;
+    // своя реакція під історію (`ack` у варіанті) або загальна — без повторів у межах співбесіди
+    const used = (g.acksUsed ||= new Set());
+    const pool = (last.honest ? ACKS_HONEST : ACKS).filter((a) => !used.has(a));
+    const ack = last.ack && !used.has(last.ack) ? last.ack : pool[0];
+    if (!ack) return opts;
+    used.add(ack);
+    g.ackAt = g.log.length;
+    return opts.map((o) => ({ ...o, text: ack + o.text }));
+  }
+
   async function enterStep(id, resumed) {
     const g = game; if (!resumed) id = pickVariant(g, id);
     const st = g.s.steps[id];
@@ -410,7 +432,7 @@
       if (st.say) { g.waiting = true; await candidateSays(st.say, st.speaker); g.waiting = false; }
     }
     if (game !== g) return;
-    g.shuffled = g.shuffled && g.shuffled.id === id ? g.shuffled : { id, opts: shuffle(withLeads(g, dedupeJumps(g, st).map((o) => recall(g, o)))) };
+    g.shuffled = g.shuffled && g.shuffled.id === id ? g.shuffled : { id, opts: shuffle(withAck(g, id, withLeads(g, dedupeJumps(g, st).map((o) => recall(g, o))))) };
     renderChoices();
   }
 
@@ -461,14 +483,28 @@
   }
 
   const SUGGEST_BTN = `<button class="link-btn" id="suggest">＋ Своє, влучніше питання</button>`;
+  // Спільний початок усіх варіантів (цілими реченнями: «Тепер про ярмарок…», «Коротко про нас: …») показуємо
+  // один раз над кнопками, а в кнопках — лише різні кінцівки. У чат, голос і копію діалогу йде повний текст.
+  function commonLead(texts) {
+    if (texts.length < 2) return '';
+    const re = /[^.?!…]*[.?!…]+(?:\s+|$)/g;
+    const parts = texts.map((t) => String(t).match(re) || []);
+    let lead = '';
+    for (let i = 0; ; i++) { const p = parts[0][i]; if (!p || !parts.every((x) => x[i] === p)) break; lead += p; }
+    return lead.length < 5 || texts.some((t) => t.length - lead.length < 5) ? '' : lead;
+  }
+
   function renderChoices() {
     const g = game; const box = document.getElementById('choices'); if (!box || !g || !g.shuffled) return;
+    const lead = commonLead(g.shuffled.opts.map((o) => o.text));
+    const leadHtml = lead ? `<div class="choice-lead">${esc(lead.trim())}</div>` : '';
+    const rest = (o) => esc(lead ? o.text.slice(lead.length) : o.text);
     if (!voiceOn()) {
-      box.innerHTML = `<div class="hint">Оберіть, що скажете кандидату</div>` +
-        g.shuffled.opts.map((o, i) => `<button class="choice" data-i="${i}">${esc(o.text)}</button>`).join('') + SUGGEST_BTN;
+      box.innerHTML = `<div class="hint">Оберіть, що скажете кандидату</div>` + leadHtml +
+        g.shuffled.opts.map((o, i) => `<button class="choice" data-i="${i}">${lead ? '<span class="dots">…</span>' : ''}${rest(o)}</button>`).join('') + SUGGEST_BTN;
     } else {
-      box.innerHTML = `<div class="hint">Промовте одне з питань — можна своїми словами</div>` +
-        g.shuffled.opts.map((o) => `<div class="choice ro">${esc(o.text)}</div>`).join('') +
+      box.innerHTML = `<div class="hint">Промовте одне з питань — можна своїми словами</div>` + leadHtml +
+        g.shuffled.opts.map((o) => `<div class="choice ro">${lead ? '<span class="dots">…</span>' : ''}${rest(o)}</div>`).join('') +
         `<div class="voice-bar">
           ${SR ? `<button class="mic" id="mic" aria-label="Говорити">🎤</button>` : ''}
           <form id="sayForm" class="say-form"><input id="sayInput" autocomplete="off" enterkeyhint="send"
@@ -512,7 +548,10 @@
     const top = arr(st.options).reduce((a, c) => c.points + bestFrom(g.s, c.next) > a.points + bestFrom(g.s, a.next) ? c : a);
     const lost = bestHere - (o.points + bestFrom(g.s, o.next));
     const reply = guarded(o, g.pressure);
+    // гарний повний приклад (найкращий хід, STAR до результату) — наступна тема може початися з короткої похвали
+    const praise = o.ack !== false && (typeof o.ack === 'string' || [o.evidence, o.contra].some((e) => Object.values(e || {}).some((l) => arr(l).includes('R')))) && lost <= 0 && o.points >= (typeof o.ack === 'string' ? 1 : 2) && g.pressure < 2;
     g.log.push({ step: g.stepId, stage: st.stage, text: o.text, reply: arr(reply).join(' '), points: o.points, feedback: o.feedback || '', lost,
+      praise, ack: typeof o.ack === 'string' ? o.ack : undefined, honest: !!o.contra,
       better: lost > 0 && top !== o ? { text: top.text, points: top.points, feedback: top.feedback || '' } : null });
     if (g.mode === 'train') {
       const sc = document.getElementById('score'); if (sc) sc.textContent = g.score;

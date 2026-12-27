@@ -138,7 +138,11 @@ function expandVariants(s) {
       const top = Math.max(...st.options.map((o) => Number(o.points) || 0));
       const options = v.options ? v.options
         : st.options.map((o, i) => {
-          if (v.best && (Number(o.points) || 0) === top) return { ...o, ...v.best, ...(v.best.reply ? { otherTopic: true } : {}) };
+          if (v.best && (Number(o.points) || 0) === top) {
+            // своя історія у варіанті — реакція керуючого («ack») від основної не підходить
+            const own = v.best.reply && !('ack' in v.best) ? { ack: undefined } : {};
+            return { ...o, ...own, ...v.best, ...(v.best.reply ? { otherTopic: true } : {}) };
+          }
           return v.texts?.[i] ? { ...o, text: v.texts[i] } : { ...o };
         });
       s.steps[vid] = { ...st, ...v, options };
@@ -252,12 +256,19 @@ function addProbes(s) {
       const hash = [...pid].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
       const jump = { ...pool[hash % pool.length], points: -1, next: o.next };
       // Майже правильний варіант (0): схоже, але половинчасте питання — щоб правильний не вгадувався.
-      const nd = st.near === false ? null : NEAR[id.split('~')[0]];
+      const nd0 = st.near === false ? null : NEAR[id.split('~')[0]];
+      // Свій текст майже правильного під досвід кандидата: `near: "…"` у кроці.
+      const nd = nd0 && typeof st.near === 'string' ? [st.near, nd0[1], nd0[2]] : nd0;
       // Не для іншої теми у варіанті, не для «я б…» і не там, де кандидат далі «не може згадати».
       const bestR = asArray(best.reply).join(' ');
       const part = nd && !best.otherTopic && !/_stuck/.test(best.next || '') && !/^(Я б|Ну, я б|Спершу .*б )/.test(bestR) &&
         (!nd[2] || nd[2].test(best.text)) && firstPart(bestR);
-      const near = part ? { text: nd[0], points: 0, feedback: nd[1], reply: part, next: origNext.get(o) } : null;
+      // Після «зворотного зв'язку» кандидат уже сказав, що не погоджувався: «А чи бувало…?» перепитує сказане.
+      // Майже правильний тут — навідне продовження його ж відповіді.
+      const silent = /нічого не казал|промовчав|промовчала/i.test(asArray(o.reply).join(' '));
+      const near = hrWord ? { text: silent ? 'Тобто промовчали. І все, мабуть, якось саме вирішилося?' : 'Тобто сказали прямо. І вас, мабуть, одразу почули?', points: 0, reply: silent ? 'Ну... так, якось вирішилося.' : 'Ну... так, начебто.',
+          feedback: 'Навідне питання: «так» скаже кожен. Що насправді сталося і чим усе закінчилося, не дізналися. Простіше: «Розкажіть, як усе було».', next: origNext.get(o) }
+        : part ? { text: nd[0], points: 0, feedback: nd[1], reply: part, next: origNext.get(o) } : null;
       add[pid] = {
         stage: st.stage,
         options: [
