@@ -143,10 +143,12 @@ function expandVariants(s) {
             const own = v.best.reply && !('ack' in v.best) ? { ack: undefined } : {};
             return { ...o, ...own, ...v.best, ...(v.best.reply ? { otherTopic: true } : {}) };
           }
+          // hr: свій варіант зі «зворотним зв'язком» під тему й історію best — тоді й «Скажу простіше…» веде до цієї історії.
+          if (v.hr && (Number(o.points) || 0) === 1 && /зворотн\S* зв'яз/i.test(String(o.text || ''))) return { ...o, ...v.hr, hrOwn: true };
           return v.texts?.[i] ? { ...o, text: v.texts[i] } : { ...o };
         });
       s.steps[vid] = { ...st, ...v, options };
-      for (const key of ['variants', 'alt', 'texts', 'best']) delete s.steps[vid][key];
+      for (const key of ['variants', 'alt', 'texts', 'best', 'hr']) delete s.steps[vid][key];
       st.alt.push(vid);
     });
     delete st.variants;
@@ -230,7 +232,7 @@ function addProbes(s) {
       const pts = Number(o.points) || 0;
       // HR-слово («зворотний зв'язок») за +1: кандидат не зрозумів, тож даємо повернути момент простими словами.
       const hrWord = pts === 1 && /зворотн\S* зв'яз/i.test(String(o.text || ''));
-      if (o === best || o.probe === false || (pts > 0 && !hrWord) || pts < -2 || (hrWord && best.otherTopic)) return;
+      if (o === best || o.probe === false || (pts > 0 && !hrWord) || pts < -2 || (hrWord && best.otherTopic && !o.hrOwn)) return;
       const t = String(o.text || '');
       if (!/\?\s*$/.test(t) && !/(назвіть|розкажіть|опишіть|поясніть)/i.test(t)) return;
       if (!hrWord && (asArray(o.reply).join(' ').length >= 90 || o.evidence || o.contra || o.covers)) return;
@@ -288,7 +290,7 @@ function addProbes(s) {
     });
   }
   Object.assign(s.steps, add);
-  for (const st of Object.values(s.steps)) for (const o of asArray(st.options)) delete o.otherTopic;
+  for (const st of Object.values(s.steps)) for (const o of asArray(st.options)) { delete o.otherTopic; delete o.hrOwn; }
 }
 
 const files = fs.readdirSync(SRC).filter((f) => /\.ya?ml$/i.test(f) && !f.startsWith('_')).sort();
