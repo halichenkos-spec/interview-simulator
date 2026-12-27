@@ -252,7 +252,9 @@ function addProbes(s) {
       const hash = [...pid].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
       const jump = { ...pool[hash % pool.length], points: -1, next: o.next };
       // Майже правильний варіант (0): схоже, але половинчасте питання — щоб правильний не вгадувався.
-      const nd = st.near === false ? null : NEAR[id.split('~')[0]];
+      const nd0 = st.near === false ? null : NEAR[id.split('~')[0]];
+      // Свій текст майже правильного під досвід кандидата: `near: "…"` у кроці.
+      const nd = nd0 && typeof st.near === 'string' ? [st.near, nd0[1], nd0[2]] : nd0;
       // Не для іншої теми у варіанті, не для «я б…» і не там, де кандидат далі «не може згадати».
       const bestR = asArray(best.reply).join(' ');
       const part = nd && !best.otherTopic && !/_stuck/.test(best.next || '') && !/^(Я б|Ну, я б|Спершу .*б )/.test(bestR) &&
