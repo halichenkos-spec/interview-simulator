@@ -138,7 +138,11 @@ function expandVariants(s) {
       const top = Math.max(...st.options.map((o) => Number(o.points) || 0));
       const options = v.options ? v.options
         : st.options.map((o, i) => {
-          if (v.best && (Number(o.points) || 0) === top) return { ...o, ...v.best, ...(v.best.reply ? { otherTopic: true } : {}) };
+          if (v.best && (Number(o.points) || 0) === top) {
+            // своя історія у варіанті — реакція керуючого («ack») від основної не підходить
+            const own = v.best.reply && !('ack' in v.best) ? { ack: undefined } : {};
+            return { ...o, ...own, ...v.best, ...(v.best.reply ? { otherTopic: true } : {}) };
+          }
           return v.texts?.[i] ? { ...o, text: v.texts[i] } : { ...o };
         });
       s.steps[vid] = { ...st, ...v, options };
@@ -259,7 +263,12 @@ function addProbes(s) {
       const bestR = asArray(best.reply).join(' ');
       const part = nd && !best.otherTopic && !/_stuck/.test(best.next || '') && !/^(Я б|Ну, я б|Спершу .*б )/.test(bestR) &&
         (!nd[2] || nd[2].test(best.text)) && firstPart(bestR);
-      const near = part ? { text: nd[0], points: 0, feedback: nd[1], reply: part, next: origNext.get(o) } : null;
+      // Після «зворотного зв'язку» кандидат уже сказав, що не погоджувався: «А чи бувало…?» перепитує сказане.
+      // Майже правильний тут — навідне продовження його ж відповіді.
+      const silent = /нічого не казал|промовчав|промовчала/i.test(asArray(o.reply).join(' '));
+      const near = hrWord ? { text: silent ? 'Тобто промовчали. І все, мабуть, якось саме вирішилося?' : 'Тобто сказали прямо. І вас, мабуть, одразу почули?', points: 0, reply: silent ? 'Ну... так, якось вирішилося.' : 'Ну... так, начебто.',
+          feedback: 'Навідне питання: «так» скаже кожен. Що насправді сталося і чим усе закінчилося, не дізналися. Простіше: «Розкажіть, як усе було».', next: origNext.get(o) }
+        : part ? { text: nd[0], points: 0, feedback: nd[1], reply: part, next: origNext.get(o) } : null;
       add[pid] = {
         stage: st.stage,
         options: [
