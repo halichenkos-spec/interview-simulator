@@ -142,6 +142,13 @@ const BELIEVE = {
   '': ['Чудово, саме так і має бути.', 'Добре, я вам вірю.'],
 };
 const believeFor = (id) => BELIEVE[Object.keys(BELIEVE).filter((k) => k && id.startsWith(k)).sort((a, b) => b.length - a.length)[0] || ''];
+const NO_WEAK = {
+  cjf_sales_contra: ['Зрозуміло, значить, продажі у вас ішли рівно.', 'Гаразд, без невдач — це добре.'],
+  cjf_open_contra: ['Зрозуміло, отже, ви людина неконфліктна.', 'Гаразд, головне, що без сварок.'],
+  val_voice: ['Зрозуміло, нічого страшного.', 'Гаразд, ідеї ще будуть.'],
+  '': ['Зрозуміло, буває й таке.', 'Гаразд, нічого страшного.'],
+};
+const noWeakFor = (id) => NO_WEAK[Object.keys(NO_WEAK).filter((k) => k && id.startsWith(k))[0] || ''];
 const BELIEVE_REPLY = ['Ага.', 'Дякую.', 'Ну так.'];
 const PROBE_SKIP = /перескок|не стосується|іншу тему|збили|пішли за|самі віддали|дискримін|не для CJF|не про CJF|не доказ|Деталь/i;
 // Варіанти кроку: variants: [ { options: [...] } | { texts: ["нове формулювання 1-го варіанта", null, ...] } | { best: { text, reply, next… } } ].
@@ -262,12 +269,14 @@ function addProbes(s) {
       // probe_lead: власний місток до сильного питання (напр. після зарплати — «Зрозуміло. А крім зарплати, …»), без зміни зв'язок.
       const ownLead = hrWord ? 'Скажу простіше: ' : o.probe_lead; delete o.probe_lead;
       // Кандидат лише погодився («Звісно», «Так, мабуть») — шанс виправитися: попросити доказ саме цієї відповіді.
-      const agreed = !hrWord && !refused && st.stage === 'cjf' && !/пам'ята|а ще/i.test(asArray(o.reply).join(' ')) && /згадайте|пригадайте|приклад|випадок|ситуаці|опишіть|розкажіть/i.test(String(best.text)) && asArray(o.reply).join(' ').length < 45 &&
+      const agreed = !hrWord && !refused && pts >= -1 && st.stage === 'cjf' && !/пам'ята|а ще/i.test(asArray(o.reply).join(' ')) && /згадайте|пригадайте|приклад|випадок|ситуаці|опишіть|розкажіть/i.test(String(best.text)) && asArray(o.reply).join(' ').length < 45 &&
         /^(Ну[.…]*\s*)?(так|звісно|звичайно|точно|стопудово|ага|ні|майже|практично|дякую|ще й як|без сумнівів|та звісно|ніби так|мабуть|ой, так|так-так)/i.test(asArray(o.reply).join(' ').trim());
       // Шанс виправитися лише там, де він стикується з відповіддю кандидата: після навідного/закритого питання
       // і згоди («Звісно», «Так») — попросити приклад; після HR-слова — сказати простіше. Інакше — далі за планом.
       if (!agreed && !hrWord) return;
-      const lead = ownLead || (refused ? 'Вибачте, це було зайве. Спитаю інакше: ' : 'Тоді спитаю інакше: ');
+      // «Ні» на закрите питання: не «Супер», а дати подумати ще раз; і без повтору закритого питання.
+      const saidNo = agreed && /^(Ну[.…]*\s*)?(ні|майже|практично)/i.test(asArray(o.reply).join(' ').trim());
+      const lead = saidNo ? 'Зрозуміло. А якщо подумати ще: ' : ownLead || (refused ? 'Вибачте, це було зайве. Спитаю інакше: ' : 'Тоді спитаю інакше: ');
       // авторський місток «Тепер про …» у тексті сильного питання після «Тоді спитаю інакше» не потрібен
       const bt = String(best.text).replace(/^Тепер (трохи )?про [^.?!]*\.\s+/, '');
       const ask = hrWord ? lead + 'розкажіть, як усе було: що сталося, що ви зробили і що сказали?' : lead + (/^[A-ZА-ЯІЇЄҐ]([a-zа-яіїєґ']|\s)/.test(bt) && !/^(JYSK|IT)\b/.test(bt) ? lower(bt) : bt);
@@ -294,18 +303,19 @@ function addProbes(s) {
         stage: st.stage,
         options: [
           // probeAsk/probeRefused: app.js підставляє щоразу іншу зв'язку («Тоді спитаю інакше», «Повернуся до важливого»…).
-          { text: ask, probeAsk: ownLead ? undefined : ask.slice(lead.length), probeRefused: refused || undefined, probeAgreed: agreed || undefined, points: 1,
+          { text: ask, probeAsk: ownLead || saidNo ? undefined : ask.slice(lead.length), probeRefused: refused || undefined, probeAgreed: agreed && !saidNo || undefined, points: 1,
             feedback: hrWord ? 'Ви сказали те саме простими словами і почули, як усе було насправді. Наступного разу питайте так одразу.'
+              : saidNo ? 'Не прийняли «ні» і дали подумати ще раз: такий випадок майже в кожного є. Наступного разу питайте відкрито одразу.'
               : agreed ? 'Виправилися: після навідного питання не прийняли «так» на віру, а попросили доказ. Наступного разу питайте так одразу.'
               : 'Ви повернулися до суті і поставили сильне питання. Наступного разу питайте так одразу.',
             reply: best.reply, evidence: best.evidence, contra: best.contra, covers: best.covers, values: best.values, next: best.next },
           // Майже правильний + інше слабке питання цього кроку; перескок — лише коли чогось бракує.
-          ...(near ? [near] : []),
+          ...(near && !saidNo ? [near] : []),
           // третім — справді слабке: інший 0-варіант кроку тут не повторюємо (тоді — перескок)
           // слабке — повірити на слово (підбадьорити без підстав): стикується з будь-якою згодою кандидата,
           // без перескоку на чужу тему і без повтору щойно показаних варіантів
-          ...((bl) => [bl[hash % 2], bl[(hash + 1) % 2]])(believeFor(id.split('~')[0])).slice(0, near ? 1 : 2)
-            .map((t) => ({ text: t, points: -1, feedback: agreed ? 'Повірили на слово: «так» скаже кожен. Можна було виправити навідне питання і попросити приклад.' : 'Прийняли розмиту відповідь: як усе було насправді, ви так і не почули.', reply: BELIEVE_REPLY[hash % BELIEVE_REPLY.length], next: origNext.get(o) })),
+          ...((bl) => [bl[hash % 2], bl[(hash + 1) % 2]])(saidNo ? noWeakFor(id.split('~')[0]) : believeFor(id.split('~')[0])).slice(0, near && !saidNo ? 1 : 2)
+            .map((t) => ({ text: t, points: -1, feedback: saidNo ? 'Прийняли «ні» і пішли далі, хоча такий випадок майже в кожного є: варто було допомогти згадати.' : agreed ? 'Повірили на слово: «так» скаже кожен. Можна було виправити навідне питання і попросити приклад.' : 'Прийняли розмиту відповідь: як усе було насправді, ви так і не почули.', reply: BELIEVE_REPLY[hash % BELIEVE_REPLY.length], next: origNext.get(o) })),
         ].slice(0, 3).map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined))),
       };
       o.next = pid;
