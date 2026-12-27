@@ -333,7 +333,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .star-flow .s3 i { background: var(--good); }
 .star-flow b { font-size: 13px; }
 .star-flow span { font-size: 11.5px; line-height: 1.25; color: var(--muted); }
-.star-note { font-size: 13px; color: var(--muted); margin: 8px 4px 0; line-height: 1.4; }
 
 /* анімація екрана «Перед співбесідою» */
 .req-list.anim li { animation: rise .45s ease-out both; }
@@ -359,3 +358,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .log-toggle[open] > summary::after { content: ' ▲'; }
 .log-toggle .lt-close, .log-toggle[open] .lt-open { display: none; }
 .log-toggle[open] .lt-close { display: inline; }
+.voice-pop {
+  position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); width: min(300px, 84vw); z-index: 20;
+  background: #fff; color: var(--text); border-radius: 18px; padding: 18px 18px 14px; text-align: center;
+  box-shadow: 0 12px 40px rgba(11,61,110,.28); animation: vpIn .22s ease-out; overflow: hidden; cursor: pointer;
+}
+.voice-pop .vp-ico { width: 52px; height: 52px; margin: 0 auto 8px; border-radius: 50%; background: #ffd24a; display: grid; place-items: center; font-size: 26px; }
+.voice-pop b { font-size: 17px; }
+.voice-pop p { margin: 6px 0 4px; font-size: 15px; line-height: 1.35; }
+.voice-pop .vp-bar { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: var(--brand); transform-origin: left; animation: vpBar 4s linear forwards; }
+.voice-pop.out { opacity: 0; transition: opacity .25s; }
+@keyframes vpIn { from { opacity: 0; transform: translate(-50%, -46%); } to { opacity: 1; transform: translate(-50%, -50%); } }
+@keyframes vpBar { to { transform: scaleX(0); } }

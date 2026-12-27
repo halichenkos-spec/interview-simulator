@@ -26,8 +26,7 @@
     ['T', 'Завдання', 'Що треба було зробити?'],
     ['A', 'Дії', 'Що зробили саме ви?'],
     ['R', 'Результат', 'Чим закінчилося? Цифри і висновки'],
-  ].map(([k, t, q], i) => `<div class="sf s${i}"><i>${k}</i><b>${t}</b><span>${q}</span></div>`).join('')}</div>
-  <div class="star-note">Для кожної вимоги — два приклади: <b>успіх</b> (доказ) і <b>невдача</b> (контрадоказ). Почули «ми» — питайте «а що зробили саме ви?»</div>`;
+  ].map(([k, t, q], i) => `<div class="sf s${i}"><i>${k}</i><b>${t}</b><span>${q}</span></div>`).join('')}</div>`;
   const LOGO = `<svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="rgba(255,255,255,.12)"/><path d="M416 228c0-22-18-40-40-40h-6v66c0 38-31 68-68 68h-86v8c0 22 18 40 40 40h86l54 44v-44c11 0 20-9 20-20z" fill="#ffd24a"/><path d="M96 150c0-26 21-46 46-46h170c26 0 46 20 46 46v98c0 26-20 46-46 46H200l-62 50v-50h4c-25 0-46-20-46-46z" fill="#fff"/><circle class="d" cx="170" cy="200" r="16" fill="#0b3d6e"/><circle class="d" cx="227" cy="200" r="16" fill="#0b3d6e"/><circle class="d" cx="284" cy="200" r="16" fill="#0b3d6e"/></svg>`;
   const LS_RESULTS = 'jis.results.v1';
   const LS_MODE = 'jis.mode';
@@ -84,6 +83,15 @@
   function bestFor(id) {
     const rs = loadResults().filter((r) => r.id === id);
     return rs.length ? Math.max(...rs.map((r) => r.pct)) : null;
+  }
+  // Помітне пояснення при ввімкненні голосу: саме зникає за ~4 с, дотик закриває раніше
+  function voicePopup() {
+    document.querySelectorAll('.voice-pop').forEach((x) => x.remove());
+    const d = document.createElement('div'); d.className = 'voice-pop'; d.setAttribute('role', 'status');
+    d.innerHTML = '<div class="vp-ico">🎤</div><b>Голосовий режим</b><p>Оберіть варіант і промовте його вголос. Натиснути на нього не можна.</p><div class="vp-bar"></div>';
+    const close = () => { d.classList.add('out'); setTimeout(() => d.remove(), 250); };
+    d.onclick = close;
+    app.appendChild(d); setTimeout(close, 4000);
   }
   function toast(text) {
     const t = document.createElement('div'); t.className = 'toast'; t.textContent = text;
@@ -303,7 +311,7 @@
       localStorage.setItem(LS_VOICE, on ? '1' : '0');
       e.currentTarget.classList.toggle('on', on);
       stopListening();
-      toast(on ? 'Голосовий режим: промовляйте питання' : 'Режим кнопок');
+      if (on) voicePopup(); else toast('Режим кнопок: обирайте варіант дотиком');
       if (!game.waiting && !game.finished) renderChoices();
     };
     document.getElementById('soundTg').onclick = (e) => {
@@ -377,13 +385,17 @@
   // після «Звісно» / «Так, мабуть» — попросити доказ саме цієї відповіді
   const LEADS_AGREED = ['Супер. ', 'Ясно. ', 'Окей. ', 'Зрозуміло. '];
   const LEADS_SORRY = ['Добре, не будемо про це. ', 'Гаразд, тоді про інше. '];
-  const HAS_LEAD = /^(Зрозуміло|Добре|Розумію|Окей|Ясно|Гаразд|Супер|Тоді спитаю|Скажу простіше)/;
+  const HAS_LEAD = /^(Так,|Зрозуміло|Добре|Розумію|Окей|Ясно|Гаразд|Супер|Чудово|Ну,|Ну\.|От-от|Тоді спитаю|Скажу простіше)/;
   const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   // Крок-«дотиснути»: сильне питання і решта варіантів отримують різні нейтральні вступи з одного набору.
   function withLeads(g, opts) {
     const p = opts.find((o) => o.probeAsk);
     if (!p) return opts;
-    const list = p.probeRefused ? LEADS_SORRY : p.probeAgreed ? LEADS_AGREED : LEADS;
+    const list0 = p.probeRefused ? LEADS_SORRY : p.probeAgreed ? LEADS_AGREED : LEADS;
+    // не починати з того самого слова, що й попередня репліка («О, супер, дякую!…» → «Супер. А можете…»)
+    const head = String((g.log[g.log.length - 1] || {}).text || '').slice(0, 20).toLowerCase();
+    const fresh = list0.filter((l) => !head.includes(l.split(/[ ,.!]/)[0].toLowerCase()));
+    const list = fresh.length ? fresh : list0;
     const key = p.probeRefused ? 'leadSorry' : p.probeAgreed ? 'leadAgreed' : 'lead';
     const n0 = (g[key] = (g[key] || 0) + 1) - 1;
     return opts.map((o, k) => {
@@ -411,10 +423,17 @@
     if (opts.some((o) => HAS_LEAD.test(o.text) || o.probeAsk)) return opts;
     // своя реакція під історію (`ack` у варіанті) або загальна — без повторів у межах співбесіди
     const used = (g.acksUsed ||= new Set());
-    const pool = (last.honest ? ACKS_HONEST : ACKS).filter((a) => !used.has(a));
+    const pool = (last.honest === 'open' ? ['Зрозуміло, дякую. '] : last.honest ? ACKS_HONEST : ACKS).filter((a) => !used.has(a)); // після історії про незгоду — без «чесно»: вона часто закінчується добре
     if (ACKS_PLAIN.has(last.ack) && last.ack === g.lastAck) return opts;
-    const ack = last.ack && (ACKS_PLAIN.has(last.ack) || !used.has(last.ack)) ? last.ack : pool[0];
+    let ack = last.ack && (ACKS_PLAIN.has(last.ack) || !used.has(last.ack)) ? last.ack : pool[0];
+    // своя стримана реакція вже звучала — не підміняти її радісною «Супер.» після невигідної історії
+    if (last.ack && ack !== last.ack && !ACKS.includes(last.ack)) ack = ACKS_HONEST.filter((a) => !used.has(a))[0] || 'Дякую. ';
+    // «Дякую, що чесно розповіли. …Скажіть чесно: …» — не двічі «чесно» в одній репліці
+    if (ack && /чесн/i.test(ack) && opts.some((o) => /чесн/i.test(o.text))) ack = used.has('Зрозуміло, дякую. ') ? null : 'Зрозуміло, дякую. ';
     if (!ack) return opts;
+    // дві реакції поспіль з того самого слова («Дякую, що чесно…» → «Дякую.») звучать як повтор
+    const w0 = (x) => String(x).split(/[ ,.!]/)[0];
+    if (g.lastAck && g.log.length - g.ackAt <= 1 && w0(ack) === w0(g.lastAck)) return opts;
     used.add(ack); g.lastAck = ack;
     g.ackAt = g.log.length;
     return opts.map((o) => ({ ...o, text: ack + o.text }));
@@ -443,7 +462,7 @@
   // варіант підміняється полями з if_said — так «ви казали…» звучить лише там, де це прозвучало.
   function recall(g, o) {
     const w = o.if_said; if (!w) return o;
-    const heard = g.log.some((l) => (l.reply || '').includes(w.match));
+    const heard = g.log.some((l) => [].concat(w.match).some((m) => String(l.reply || '').includes(m)));
     if (!heard) return o;
     const { match, ...rest } = w;
     return { ...o, ...rest, if_said: undefined };
@@ -481,7 +500,7 @@
       const first = parts[0].replace(/,\s*(але|бо)\s.*$/u, '.');
       t = [first, ...parts.slice(1).filter((x) => /\?$|питання/.test(x))].join(' ');
     }
-    return t.replace(/!/g, '.').replace(/\?\./g, '?');
+    return t.replace(/!/g, '.').replace(/\?\.+/g, '?');
   }
 
   const SUGGEST_BTN = `<button class="link-btn" id="suggest">＋ Своє, влучніше питання</button>`;
@@ -553,7 +572,7 @@
     // гарний повний приклад (найкращий хід, STAR до результату) — наступна тема може початися з короткої похвали
     const praise = o.ack !== false && (typeof o.ack === 'string' || [o.evidence, o.contra].some((e) => Object.values(e || {}).some((l) => arr(l).includes('R')))) && lost <= 0 && o.points >= (typeof o.ack === 'string' ? 1 : 2) && g.pressure < 2;
     g.log.push({ step: g.stepId, stage: st.stage, text: o.text, reply: arr(reply).join(' '), points: o.points, feedback: o.feedback || '', lost,
-      praise, ack: typeof o.ack === 'string' ? o.ack : undefined, honest: !!o.contra,
+      praise, ack: typeof o.ack === 'string' ? o.ack : undefined, honest: !o.contra || o.contra.energy ? false : o.contra.open ? 'open' : true,
       better: lost > 0 && top !== o ? { text: top.text, points: top.points, feedback: top.feedback || '' } : null });
     if (g.mode === 'train') {
       const sc = document.getElementById('score'); if (sc) sc.textContent = g.score;
@@ -562,7 +581,7 @@
     }
     await sleep(350);
     if (reply) await candidateSays(reply, st.speaker);
-    if (o.note) { await sleep(200); arr(o.note).forEach((n) => addNode('note', esc(n))); }
+    if (o.note) { await sleep(200); arr(o.note).forEach((n) => addNode('note', esc(n))); g.log[g.log.length - 1].note = arr(o.note).join(' '); }
     const nm = g.s.candidate?.name || 'Кандидат';
     // напружується лише від тиску (звинувачення, знецінення, особисте); коли керуючий підіграв чи пішов за темою кандидата — інша реакція
     if (o.points <= -2 && !PRESSURE.test(o.feedback || '') && DRIFT.test(o.feedback || '')) {
