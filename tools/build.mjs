@@ -245,7 +245,9 @@ function addProbes(s) {
       const bt = String(best.text).replace(/^Тепер (трохи )?про [^.?!]*\.\s+/, '');
       const ask = hrWord ? lead + 'розкажіть, як усе було: що сталося, що ви зробили і що сказали?' : lead + (/^[A-ZА-ЯІЇЄҐ]([a-zа-яіїєґ']|\s)/.test(bt) && !/^(JYSK|IT)\b/.test(bt) ? lower(bt) : bt);
       // Інші слабкі питання цього ж кроку — правдоподібні альтернативи, а не очевидне «рухаймося далі».
-      const others = st.options.filter((x) => x !== best && x !== o).map((x) => ({ ...x, next: origNext.get(x) }));
+      const others = st.options.filter((x) => x !== best && x !== o).map((x) => ({ ...x, next: origNext.get(x) }))
+        // «шанс виправитися»: інший варіант має бути слабким, а не ще однією спробою виправитися (HR-слово за +1)
+        .sort((x, y) => (Number(x.points) || 0) - (Number(y.points) || 0));
       const pool = s.jumps.filter((j) => !(st.stage === 'future' && j.jump === 'future'));
       const hash = [...pid].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
       const jump = { ...pool[hash % pool.length], points: -1, next: o.next };
