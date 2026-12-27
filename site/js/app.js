@@ -377,13 +377,17 @@
   // після «Звісно» / «Так, мабуть» — попросити доказ саме цієї відповіді
   const LEADS_AGREED = ['Супер. ', 'Ясно. ', 'Окей. ', 'Зрозуміло. '];
   const LEADS_SORRY = ['Добре, не будемо про це. ', 'Гаразд, тоді про інше. '];
-  const HAS_LEAD = /^(Зрозуміло|Добре|Розумію|Окей|Ясно|Гаразд|Супер|Чудово|Ну,|Ну\.|От-от|Тоді спитаю|Скажу простіше)/;
+  const HAS_LEAD = /^(Так,|Зрозуміло|Добре|Розумію|Окей|Ясно|Гаразд|Супер|Чудово|Ну,|Ну\.|От-от|Тоді спитаю|Скажу простіше)/;
   const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   // Крок-«дотиснути»: сильне питання і решта варіантів отримують різні нейтральні вступи з одного набору.
   function withLeads(g, opts) {
     const p = opts.find((o) => o.probeAsk);
     if (!p) return opts;
-    const list = p.probeRefused ? LEADS_SORRY : p.probeAgreed ? LEADS_AGREED : LEADS;
+    const list0 = p.probeRefused ? LEADS_SORRY : p.probeAgreed ? LEADS_AGREED : LEADS;
+    // не починати з того самого слова, що й попередня репліка («О, супер, дякую!…» → «Супер. А можете…»)
+    const head = String((g.log[g.log.length - 1] || {}).text || '').slice(0, 20).toLowerCase();
+    const fresh = list0.filter((l) => !head.includes(l.split(/[ ,.!]/)[0].toLowerCase()));
+    const list = fresh.length ? fresh : list0;
     const key = p.probeRefused ? 'leadSorry' : p.probeAgreed ? 'leadAgreed' : 'lead';
     const n0 = (g[key] = (g[key] || 0) + 1) - 1;
     return opts.map((o, k) => {
@@ -411,9 +415,11 @@
     if (opts.some((o) => HAS_LEAD.test(o.text) || o.probeAsk)) return opts;
     // своя реакція під історію (`ack` у варіанті) або загальна — без повторів у межах співбесіди
     const used = (g.acksUsed ||= new Set());
-    const pool = (last.honest ? ACKS_HONEST : ACKS).filter((a) => !used.has(a));
+    const pool = (last.honest === 'open' ? ['Зрозуміло, дякую. '] : last.honest ? ACKS_HONEST : ACKS).filter((a) => !used.has(a)); // після історії про незгоду — без «чесно»: вона часто закінчується добре
     if (ACKS_PLAIN.has(last.ack) && last.ack === g.lastAck) return opts;
-    const ack = last.ack && (ACKS_PLAIN.has(last.ack) || !used.has(last.ack)) ? last.ack : pool[0];
+    let ack = last.ack && (ACKS_PLAIN.has(last.ack) || !used.has(last.ack)) ? last.ack : pool[0];
+    // «Дякую, що чесно розповіли. …Скажіть чесно: …» — не двічі «чесно» в одній репліці
+    if (ack && /чесн/i.test(ack) && opts.some((o) => /чесн/i.test(o.text))) ack = used.has('Зрозуміло, дякую. ') ? null : 'Зрозуміло, дякую. ';
     if (!ack) return opts;
     // дві реакції поспіль з того самого слова («Дякую, що чесно…» → «Дякую.») звучать як повтор
     const w0 = (x) => String(x).split(/[ ,.!]/)[0];
@@ -556,7 +562,7 @@
     // гарний повний приклад (найкращий хід, STAR до результату) — наступна тема може початися з короткої похвали
     const praise = o.ack !== false && (typeof o.ack === 'string' || [o.evidence, o.contra].some((e) => Object.values(e || {}).some((l) => arr(l).includes('R')))) && lost <= 0 && o.points >= (typeof o.ack === 'string' ? 1 : 2) && g.pressure < 2;
     g.log.push({ step: g.stepId, stage: st.stage, text: o.text, reply: arr(reply).join(' '), points: o.points, feedback: o.feedback || '', lost,
-      praise, ack: typeof o.ack === 'string' ? o.ack : undefined, honest: !!o.contra && !o.contra.energy,
+      praise, ack: typeof o.ack === 'string' ? o.ack : undefined, honest: !o.contra || o.contra.energy ? false : o.contra.open ? 'open' : true,
       better: lost > 0 && top !== o ? { text: top.text, points: top.points, feedback: top.feedback || '' } : null });
     if (g.mode === 'train') {
       const sc = document.getElementById('score'); if (sc) sc.textContent = g.score;
