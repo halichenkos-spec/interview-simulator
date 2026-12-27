@@ -418,7 +418,7 @@ steps:
       - text: "А на мийці платили з чайових чи була якась ставка?"
         points: -2
         feedback: "Знову гроші."
-        reply: "Так, на чайових і жили."
+        reply: "Ставка копійчана, на чайових і жили."
         next: cjf_open_contra
 
   cjf_open_contra:
