@@ -345,8 +345,8 @@ function addProbes(s) {
           // третім — справді слабке: інший 0-варіант кроку тут не повторюємо (тоді — перескок)
           // слабке — повірити на слово (підбадьорити без підстав): стикується з будь-якою згодою кандидата,
           // без перескоку на чужу тему і без повтору щойно показаних варіантів
-          ...((bl) => [bl[hash % 2], bl[(hash + 1) % 2]])(saidNo ? noWeakFor(topicOf(st, best, id)) : believeFor(topicOf(st, best, id))).slice(0, near && !saidNo ? 1 : 2)
-            .map((t) => ({ text: t, points: -1, feedback: saidNo ? 'Прийняли «ні» і пішли далі, хоча такий випадок майже в кожного є: варто було допомогти згадати.' : agreed ? 'Повірили на слово: «так» скаже кожен. Можна було виправити навідне питання і попросити приклад.' : 'Прийняли розмиту відповідь: як усе було насправді, ви так і не почули.', reply: BELIEVE_REPLY[hash % BELIEVE_REPLY.length], next: origNext.get(o) })),
+          ...((bl) => [bl[hash % 2], bl[(hash + 1) % 2]])(o.believe || (saidNo ? noWeakFor(topicOf(st, best, id)) : believeFor(topicOf(st, best, id)))).slice(0, near && !saidNo ? 1 : 2)
+            .map((t) => ({ text: t, points: -1, feedback: saidNo ? 'Прийняли «ні» і пішли далі, хоча такий випадок майже в кожного є: варто було допомогти згадати.' : agreed ? 'Повірили на слово: «так» скаже кожен. Можна було виправити навідне питання і попросити приклад.' : 'Прийняли розмиту відповідь: як усе було насправді, ви так і не почули.', reply: o.believe ? 'От-от.' : BELIEVE_REPLY[hash % BELIEVE_REPLY.length], next: origNext.get(o) })),
         ].slice(0, 3).map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined))),
       };
       o.next = pid;
