@@ -492,7 +492,7 @@
       const first = parts[0].replace(/,\s*(але|бо)\s.*$/u, '.');
       t = [first, ...parts.slice(1).filter((x) => /\?$|питання/.test(x))].join(' ');
     }
-    return t.replace(/!/g, '.').replace(/\?\./g, '?');
+    return t.replace(/!/g, '.').replace(/\?\.+/g, '?');
   }
 
   const SUGGEST_BTN = `<button class="link-btn" id="suggest">＋ Своє, влучніше питання</button>`;
