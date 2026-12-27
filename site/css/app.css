@@ -351,3 +351,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes together { 0%, 100% { transform: none; } 45% { transform: scale(1.03); } }
 }
 .heard .listen-tip { display: block; font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+
+/* «Уся співбесіда крок за кроком» — згорнута, розгортається кнопкою */
+.log-toggle > summary { list-style: none; cursor: pointer; text-align: center; margin: 18px 0 10px; }
+.log-toggle > summary::-webkit-details-marker { display: none; }
+.log-toggle > summary::after { content: ' ▼'; }
+.log-toggle[open] > summary::after { content: ' ▲'; }
+.log-toggle .lt-close, .log-toggle[open] .lt-open { display: none; }
+.log-toggle[open] .lt-close { display: inline; }

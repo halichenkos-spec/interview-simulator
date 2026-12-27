@@ -400,8 +400,8 @@
   // Вона спільна для всіх варіантів (показується над кнопками), тож нічого не підказує. Не після уточнень тієї ж теми,
   // не там, де варіанти вже мають свій вступ, і не два кроки поспіль. `ack: false` у варіанті — без похвали (невигідна для кандидата історія),
   // `ack: "…"` — своя реакція.
-  const ACKS = ['Супер. ', 'Гарний приклад, дякую. ', 'Чудово. ', 'Це сильно. ', 'Клас. ', 'Дякую, дуже наочно. '];
-  const ACKS_HONEST = ['Дякую, що чесно розповіли. ', 'Цінно, що ви це визнаєте. ', 'Добре, що ви зробили з цього висновок. '];
+  const ACKS = ['О, супер, дякую! ', 'Супер. ', 'Класно! ', 'Чудово, дякую. ', 'Гарний приклад. ', 'Молодець! ']; // прості живі фрази (Рус, 27.12), не переказ історії
+  const ACKS_HONEST = ['Дякую, що чесно розповіли. ', 'Зрозуміло, дякую. '];
   const ACKS_PLAIN = new Set(['Добре. ', 'Зрозуміло. ', 'Дякую. ']); // нейтральні (Рус): можна повторювати, але не двічі поспіль
   const topicOf = (id) => String(id).split('~')[0].replace(/(_(p\d*|r|t|real|stuck|it|b\d+))+$/, '');
   function withAck(g, id, opts) {
@@ -854,8 +854,9 @@
         <div class="stage-sum">${scenarioStages(s).map((st) => `<div><b>${r.stageScores[st.id] != null ? signed(r.stageScores[st.id]) : '—'}</b>${st.short}</div>`).join('')}</div>
 
 
-        <div class="section-title">Уся співбесіда крок за кроком</div>
+        <details class="log-toggle"><summary class="primary"><span class="lt-open">Уся співбесіда крок за кроком</span><span class="lt-close">Згорнути співбесіду</span></summary>
         ${r.log.map(logItem).join('')}
+        </details>
 
         <button class="primary" data-restart="${esc(s.id)}">Пройти ще раз</button>
         <button class="secondary" id="copyDialog">Скопіювати весь діалог для розбору</button>
