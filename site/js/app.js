@@ -26,8 +26,7 @@
     ['T', 'Завдання', 'Що треба було зробити?'],
     ['A', 'Дії', 'Що зробили саме ви?'],
     ['R', 'Результат', 'Чим закінчилося? Цифри і висновки'],
-  ].map(([k, t, q], i) => `<div class="sf s${i}"><i>${k}</i><b>${t}</b><span>${q}</span></div>`).join('')}</div>
-  <div class="star-note">Для кожної вимоги — два приклади: <b>успіх</b> (доказ) і <b>невдача</b> (контрадоказ). Почули «ми» — питайте «а що зробили саме ви?»</div>`;
+  ].map(([k, t, q], i) => `<div class="sf s${i}"><i>${k}</i><b>${t}</b><span>${q}</span></div>`).join('')}</div>`;
   const LOGO = `<svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="rgba(255,255,255,.12)"/><path d="M416 228c0-22-18-40-40-40h-6v66c0 38-31 68-68 68h-86v8c0 22 18 40 40 40h86l54 44v-44c11 0 20-9 20-20z" fill="#ffd24a"/><path d="M96 150c0-26 21-46 46-46h170c26 0 46 20 46 46v98c0 26-20 46-46 46H200l-62 50v-50h4c-25 0-46-20-46-46z" fill="#fff"/><circle class="d" cx="170" cy="200" r="16" fill="#0b3d6e"/><circle class="d" cx="227" cy="200" r="16" fill="#0b3d6e"/><circle class="d" cx="284" cy="200" r="16" fill="#0b3d6e"/></svg>`;
   const LS_RESULTS = 'jis.results.v1';
   const LS_MODE = 'jis.mode';

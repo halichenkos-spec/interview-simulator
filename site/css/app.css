@@ -333,7 +333,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .star-flow .s3 i { background: var(--good); }
 .star-flow b { font-size: 13px; }
 .star-flow span { font-size: 11.5px; line-height: 1.25; color: var(--muted); }
-.star-note { font-size: 13px; color: var(--muted); margin: 8px 4px 0; line-height: 1.4; }
 
 /* анімація екрана «Перед співбесідою» */
 .req-list.anim li { animation: rise .45s ease-out both; }
