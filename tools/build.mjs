@@ -298,7 +298,8 @@ function addProbes(s) {
       const saidNo = agreed && startsNo && (!/(^|\s)не\s/i.test(String(o.text)) || /ніколи|не буває|не пригада|невдач|не було|конфлікт/i.test(String(o.text)));
       const lead = saidNo ? 'Зрозуміло. А якщо подумати ще: ' : ownLead || (refused ? 'Вибачте, це було зайве. Спитаю інакше: ' : 'Тоді спитаю інакше: ');
       // авторський місток «Тепер про …» у тексті сильного питання після «Тоді спитаю інакше» не потрібен
-      const bt = String(best.text).replace(/^Тепер (трохи )?про [^.?!]*\.\s+/, '');
+      // probe_ask: своє питання для уточнення (напр. без «Це «я б».», коли кандидат щойно сказав «так, бувало»)
+      const bt = String(o.probe_ask || best.text).replace(/^Тепер (трохи )?про [^.?!]*\.\s+/, ''); delete o.probe_ask;
       const ask = hrWord ? lead + 'розкажіть, як усе було: що сталося, що ви зробили і що сказали?' : lead + (/^[A-ZА-ЯІЇЄҐ]([a-zа-яіїєґ']|\s)/.test(bt) && !/^(JYSK|IT)\b/.test(bt) ? lower(bt) : bt);
       // Інші слабкі питання цього ж кроку — правдоподібні альтернативи, а не очевидне «рухаймося далі».
       const others = st.options.filter((x) => x !== best && x !== o).map((x) => ({ ...x, next: origNext.get(x) }))
