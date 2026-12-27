@@ -854,7 +854,7 @@
         <div class="stage-sum">${scenarioStages(s).map((st) => `<div><b>${r.stageScores[st.id] != null ? signed(r.stageScores[st.id]) : '—'}</b>${st.short}</div>`).join('')}</div>
 
 
-        <details class="log-toggle"><summary class="secondary"><span class="lt-open">Уся співбесіда крок за кроком</span><span class="lt-close">Згорнути співбесіду</span></summary>
+        <details class="log-toggle"><summary class="primary"><span class="lt-open">Уся співбесіда крок за кроком</span><span class="lt-close">Згорнути співбесіду</span></summary>
         ${r.log.map(logItem).join('')}
         </details>
 
