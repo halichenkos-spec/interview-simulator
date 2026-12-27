@@ -377,7 +377,7 @@
   // після «Звісно» / «Так, мабуть» — попросити доказ саме цієї відповіді
   const LEADS_AGREED = ['Супер. ', 'Ясно. ', 'Окей. ', 'Зрозуміло. '];
   const LEADS_SORRY = ['Добре, не будемо про це. ', 'Гаразд, тоді про інше. '];
-  const HAS_LEAD = /^(Зрозуміло|Добре|Розумію|Окей|Ясно|Гаразд|Супер|Тоді спитаю|Скажу простіше)/;
+  const HAS_LEAD = /^(Зрозуміло|Добре|Розумію|Окей|Ясно|Гаразд|Супер|Чудово|Ну,|Ну\.|От-от|Тоді спитаю|Скажу простіше)/;
   const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   // Крок-«дотиснути»: сильне питання і решта варіантів отримують різні нейтральні вступи з одного набору.
   function withLeads(g, opts) {
@@ -415,6 +415,9 @@
     if (ACKS_PLAIN.has(last.ack) && last.ack === g.lastAck) return opts;
     const ack = last.ack && (ACKS_PLAIN.has(last.ack) || !used.has(last.ack)) ? last.ack : pool[0];
     if (!ack) return opts;
+    // дві реакції поспіль з того самого слова («Дякую, що чесно…» → «Дякую.») звучать як повтор
+    const w0 = (x) => String(x).split(/[ ,.!]/)[0];
+    if (g.lastAck && g.log.length - g.ackAt <= 1 && w0(ack) === w0(g.lastAck)) return opts;
     used.add(ack); g.lastAck = ack;
     g.ackAt = g.log.length;
     return opts.map((o) => ({ ...o, text: ack + o.text }));
@@ -553,7 +556,7 @@
     // гарний повний приклад (найкращий хід, STAR до результату) — наступна тема може початися з короткої похвали
     const praise = o.ack !== false && (typeof o.ack === 'string' || [o.evidence, o.contra].some((e) => Object.values(e || {}).some((l) => arr(l).includes('R')))) && lost <= 0 && o.points >= (typeof o.ack === 'string' ? 1 : 2) && g.pressure < 2;
     g.log.push({ step: g.stepId, stage: st.stage, text: o.text, reply: arr(reply).join(' '), points: o.points, feedback: o.feedback || '', lost,
-      praise, ack: typeof o.ack === 'string' ? o.ack : undefined, honest: !!o.contra,
+      praise, ack: typeof o.ack === 'string' ? o.ack : undefined, honest: !!o.contra && !o.contra.energy,
       better: lost > 0 && top !== o ? { text: top.text, points: top.points, feedback: top.feedback || '' } : null });
     if (g.mode === 'train') {
       const sc = document.getElementById('score'); if (sc) sc.textContent = g.score;
@@ -562,7 +565,7 @@
     }
     await sleep(350);
     if (reply) await candidateSays(reply, st.speaker);
-    if (o.note) { await sleep(200); arr(o.note).forEach((n) => addNode('note', esc(n))); }
+    if (o.note) { await sleep(200); arr(o.note).forEach((n) => addNode('note', esc(n))); g.log[g.log.length - 1].note = arr(o.note).join(' '); }
     const nm = g.s.candidate?.name || 'Кандидат';
     // напружується лише від тиску (звинувачення, знецінення, особисте); коли керуючий підіграв чи пішов за темою кандидата — інша реакція
     if (o.points <= -2 && !PRESSURE.test(o.feedback || '') && DRIFT.test(o.feedback || '')) {
