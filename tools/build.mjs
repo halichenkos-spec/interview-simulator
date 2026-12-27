@@ -150,6 +150,8 @@ const BELIEVE = {
   '': ['Чудово, саме так і має бути.', 'Добре, я вам вірю.'],
 };
 const believeFor = (id) => BELIEVE[Object.keys(BELIEVE).filter((k) => k && id.startsWith(k)).sort((a, b) => b.length - a.length)[0] || ''];
+// Тема кроку для слабких варіантів уточнення: поле topic варіанта, інакше «ціль» за текстом питання (хто не продавав), інакше id кроку.
+const topicOf = (st, best, id) => st.topic || (/(^|\s)ціл/i.test(String(best?.text || '')) ? 'goal' : id.split('~')[0]);
 const NO_WEAK = {
   cjf_sales_contra: ['Зрозуміло, значить, продажі у вас ішли рівно.', 'Гаразд, без невдач — це добре.'],
   cjf_open_contra: ['Зрозуміло, отже, ви людина неконфліктна.', 'Гаразд, головне, що без сварок.'],
@@ -328,7 +330,7 @@ function addProbes(s) {
           // третім — справді слабке: інший 0-варіант кроку тут не повторюємо (тоді — перескок)
           // слабке — повірити на слово (підбадьорити без підстав): стикується з будь-якою згодою кандидата,
           // без перескоку на чужу тему і без повтору щойно показаних варіантів
-          ...((bl) => [bl[hash % 2], bl[(hash + 1) % 2]])(saidNo ? noWeakFor(st.topic || id.split('~')[0]) : believeFor(st.topic || id.split('~')[0])).slice(0, near && !saidNo ? 1 : 2)
+          ...((bl) => [bl[hash % 2], bl[(hash + 1) % 2]])(saidNo ? noWeakFor(topicOf(st, best, id)) : believeFor(topicOf(st, best, id))).slice(0, near && !saidNo ? 1 : 2)
             .map((t) => ({ text: t, points: -1, feedback: saidNo ? 'Прийняли «ні» і пішли далі, хоча такий випадок майже в кожного є: варто було допомогти згадати.' : agreed ? 'Повірили на слово: «так» скаже кожен. Можна було виправити навідне питання і попросити приклад.' : 'Прийняли розмиту відповідь: як усе було насправді, ви так і не почули.', reply: BELIEVE_REPLY[hash % BELIEVE_REPLY.length], next: origNext.get(o) })),
         ].slice(0, 3).map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined))),
       };
