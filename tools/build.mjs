@@ -189,11 +189,13 @@ function expandVariants(s) {
           // hr: свій варіант зі «зворотним зв'язком» під тему й історію best — тоді й «Скажу простіше…» веде до цієї історії.
           if (v.hr && (Number(o.points) || 0) === 1 && /зворотн\S* зв'яз/i.test(String(o.text || ''))) return { ...o, ...v.hr, hrOwn: true };
           // swap: свої слабкі варіанти під тему best (за індексом), щоб усі три варіанти були на одну тему.
+          // fb: своя підказка слабкого варіанта під тему best (за індексом), сам варіант лишається.
+          const fb = v.fb?.[i] ? { feedback: v.fb[i] } : {};
           if (v.swap?.[i]) return { ...o, probe_lead: undefined, if_said: undefined, jump: undefined, ack: undefined, ...v.swap[i] };
-          return v.texts?.[i] ? { ...o, text: v.texts[i] } : { ...o };
+          return v.texts?.[i] ? { ...o, text: v.texts[i], ...fb } : { ...o, ...fb };
         });
       s.steps[vid] = { ...st, ...v, options };
-      for (const key of ['variants', 'alt', 'texts', 'best', 'hr', 'swap']) delete s.steps[vid][key];
+      for (const key of ['variants', 'alt', 'texts', 'best', 'hr', 'swap', 'fb']) delete s.steps[vid][key];
       st.alt.push(vid);
     });
     delete st.variants;
@@ -202,7 +204,7 @@ function expandVariants(s) {
 
 // «Майже правильний» варіант для кроків-уточнень: схоже питання, але лише про половину (ситуацію або один бік).
 // Кандидат відповідає першим реченням своєї сильної відповіді — видно, що бракує. Ключ — id кроку без ~N.
-const STAR_NEAR = 'Близько: ви спитали, чи було таке, а не що саме зробив кандидат і чим закінчилося. Почули лише ситуацію.';
+const STAR_NEAR = 'Близько: ви спитали, чи було таке, а не що саме людина зробила і чим закінчилося. Почули лише ситуацію.';
 const NEAR = {
   cjf_sales: ['Чи траплялося вам продати більше, ніж людина планувала?', STAR_NEAR],
   cjf_sales_contra: ['А чи бував у вас продаж, який не вдався?', STAR_NEAR],
@@ -212,7 +214,7 @@ const NEAR = {
   cjf_energy_contra: ['А чи бувало, що комусь терміново потрібна була ваша допомога?', STAR_NEAR],
   val_client: ['Чи бувало, що ви зробили для людини більше, ніж вона просила?', STAR_NEAR],
   val_reliable: ['А чи бувало, що ви не встигали щось зробити вчасно?', STAR_NEAR],
-  val_change: ['А часто бувало, що плани змінювалися в останній момент?', STAR_NEAR],
+  val_change: ['А бувало, що плани змінювалися в останній момент?', STAR_NEAR],
   val_voice: ['Чи бувало, що ви пропонували, як зробити краще?', STAR_NEAR],
   goal: ['А вдавалося вам досягти цілі, яку ви собі ставили?', STAR_NEAR],
   goal_contra: ['А бувало, що ви не досягали того, що задумали?', STAR_NEAR],
@@ -298,20 +300,20 @@ function addProbes(s) {
       const ownLead = hrWord ? 'Скажу простіше: ' : o.probe_lead; delete o.probe_lead;
       // Кандидат лише погодився («Звісно», «Так, мабуть») — шанс виправитися: попросити доказ саме цієї відповіді.
       const agreed = !hrWord && !refused && pts >= -1 && st.stage === 'cjf' && !/пам'ята|а ще/i.test(asArray(o.reply).join(' ')) && /згадайте|пригадайте|приклад|випадок|ситуаці|опишіть|розкажіть/i.test(String(best.text)) && asArray(o.reply).join(' ').length < 45 &&
-        /^(Ну[.…]*\s*)?(так|звісно|звичайно|точно|стопудово|ага|ні|майже|практично|дякую|ще й як|без сумнівів|та звісно|ніби так|мабуть|ой, так|так-так)/i.test(asArray(o.reply).join(' ').trim());
+        /^(Ну[.…]*\s*)?(так|звісно|звичайно|точно|стопудово|ага|ні|ніколи|майже|практично|дякую|ще й як|без сумнівів|та звісно|ніби так|мабуть|ой, так|так-так)(?![а-яіїєґ'])/i.test(asArray(o.reply).join(' ').trim());
       // Шанс виправитися лише там, де він стикується з відповіддю кандидата: після навідного/закритого питання
       // і згоди («Звісно», «Так») — попросити приклад; після HR-слова — сказати простіше. Інакше — далі за планом.
       if (!agreed && !hrWord) return;
       // «Ні» на закрите питання: не «Супер», а дати подумати ще раз; і без повтору закритого питання.
-      const startsNo = /^(Ну[.…]*\s*)?(ні|майже|практично)/i.test(asArray(o.reply).join(' ').trim());
+      const startsNo = /^(Ну[.…]*\s*)?(ні|ніколи|майже|практично)(?![а-яіїєґ'])/i.test(asArray(o.reply).join(' ').trim());
       // «Ні» на «Ви ж не боїтеся…?» — це згода; «ні» на «невдач не пригадаєте?» — випадку «немає».
-      const claimsNone = /^(Ну[.…]*\s*)?(так|звісно|ага)/i.test(asArray(o.reply).join(' ').trim()) && /завжди (все )?(купують|продається|продаєте|виходить)/i.test(String(o.text));
+      const claimsNone = /^(Ну[.…]*\s*)?(так|звісно|ага)(?![а-яіїєґ'])/i.test(asArray(o.reply).join(' ').trim()) && /завжди (все )?(купують|продається|продаєте|виходить)/i.test(String(o.text));
       const saidNo = agreed && claimsNone || agreed && startsNo && (!/(^|\s)не\s/i.test(String(o.text)) || /ніколи|не буває|не пригада|невдач|не було|конфлікт|свар/i.test(String(o.text)));
       const lead = saidNo ? 'Зрозуміло. А якщо подумати ще: ' : ownLead || (refused ? 'Вибачте, це було зайве. Спитаю інакше: ' : 'Тоді спитаю інакше: ');
       // авторський місток «Тепер про …» у тексті сильного питання після «Тоді спитаю інакше» не потрібен
       // probe_ask: своє питання для уточнення (напр. без «Це «я б».», коли кандидат щойно сказав «так, бувало»)
       const bt = String(o.probe_ask || best.text).replace(/^Тепер (трохи )?про [^.?!]*\.\s+/, ''); delete o.probe_ask;
-      const ask = hrWord ? lead + 'розкажіть, як усе було: що сталося, що ви зробили і що сказали?' : lead + (/^[A-ZА-ЯІЇЄҐ]([a-zа-яіїєґ']|\s)/.test(bt) && !/^(JYSK|IT)\b/.test(bt) ? lower(bt) : bt);
+      const ask = hrWord ? lead + 'розкажіть, як усе було. Що сталося, що ви зробили і що сказали?' : lead + (/^[A-ZА-ЯІЇЄҐ]([a-zа-яіїєґ']|\s)/.test(bt) && !/^(JYSK|IT)\b/.test(bt) ? lower(bt) : bt);
       // Інші слабкі питання цього ж кроку — правдоподібні альтернативи, а не очевидне «рухаймося далі».
       const others = st.options.filter((x) => x !== best && x !== o).map((x) => ({ ...x, next: origNext.get(x) }))
         // «шанс виправитися»: інший варіант має бути слабким, а не ще однією спробою виправитися (HR-слово за +1)
@@ -330,14 +332,21 @@ function addProbes(s) {
       const silent = /нічого не казал|промовчав|промовчала/i.test(asArray(o.reply).join(' '));
       const near = hrWord ? { text: silent ? 'Тобто промовчали. І все, мабуть, якось саме вирішилося?' : 'Тобто сказали прямо. І вас, мабуть, одразу почули?', points: 0, reply: silent ? 'Ну... так, якось вирішилося.' : 'Ну... так, начебто.',
           feedback: 'Навідне питання: «так» скаже кожен. Що насправді сталося і чим усе закінчилося, не дізналися. Простіше: «Розкажіть, як усе було».', next: origNext.get(o) }
-        : part ? { text: nd[0], points: 0, feedback: nd[1], reply: part, next: origNext.get(o) } : null;
+        // `near_reply: "…"` у кроці — своя коротка відповідь, коли перше речення історії не відповідає на «Чи траплялося…?»
+        : part ? { text: nd[0], points: 0, feedback: nd[1], reply: (!best.otherTopic && st.near_reply) || part, next: origNext.get(o) } : null;
       // Якщо кандидат щойно відповів на закрите питання (0), ще одне закрите поруч — перепитування.
-      const useNear = near && !saidNo && !(pts === 0 && !hrWord);
+      // Слабке питання вже було тим самим закритим, лише навідним («…часто замовляють більше, ніж планували, так?»):
+      // майже правильне «А траплялося, що…?» перепитало б те, на що кандидат щойно сказав «так».
+      const roots = (x) => new Set((String(x).toLowerCase().match(/[а-яіїєґ']{5,}/g) || []).map((w) => w.slice(0, 5)));
+      const sameAsNear = near && !hrWord && [...roots(near.text)].filter((r) => roots(t).has(r)).length >= 3;
+      const useNear = near && !saidNo && !(pts === 0 && !hrWord) && !sameAsNear;
       add[pid] = {
         stage: st.stage,
         options: [
           // probeAsk/probeRefused: app.js підставляє щоразу іншу зв'язку («Тоді спитаю інакше», «Повернуся до важливого»…).
-          { text: ask, probeAsk: ownLead || saidNo ? undefined : ask.slice(lead.length), probeRefused: refused || undefined, probeAgreed: agreed && !saidNo || undefined, points: 1,
+          { text: ask, probeAsk: ownLead || saidNo ? undefined : ask.slice(lead.length), probeRefused: refused || undefined, probeAgreed: agreed && !saidNo || undefined,
+            // згода з невтішним припущенням («від вас мало що залежало», «керівники не цінують») — без «Супер»
+            probeSoft: agreed && !saidNo && /мало що|не цінують|неправ|важко|складно|не дуже|не любите/i.test(t) || undefined, points: 1,
             feedback: hrWord ? 'Ви сказали те саме простими словами і почули, як усе було насправді. Наступного разу питайте так одразу.'
               : saidNo ? 'Не прийняли «ні» і дали подумати ще раз: такий випадок майже в кожного є. Наступного разу питайте відкрито одразу.'
               : agreed ? 'Виправилися: після навідного питання не прийняли «так» на віру, а попросили доказ. Наступного разу питайте так одразу.'
