@@ -189,11 +189,13 @@ function expandVariants(s) {
           // hr: свій варіант зі «зворотним зв'язком» під тему й історію best — тоді й «Скажу простіше…» веде до цієї історії.
           if (v.hr && (Number(o.points) || 0) === 1 && /зворотн\S* зв'яз/i.test(String(o.text || ''))) return { ...o, ...v.hr, hrOwn: true };
           // swap: свої слабкі варіанти під тему best (за індексом), щоб усі три варіанти були на одну тему.
+          // fb: своя підказка слабкого варіанта під тему best (за індексом), сам варіант лишається.
+          const fb = v.fb?.[i] ? { feedback: v.fb[i] } : {};
           if (v.swap?.[i]) return { ...o, probe_lead: undefined, if_said: undefined, jump: undefined, ack: undefined, ...v.swap[i] };
-          return v.texts?.[i] ? { ...o, text: v.texts[i] } : { ...o };
+          return v.texts?.[i] ? { ...o, text: v.texts[i], ...fb } : { ...o, ...fb };
         });
       s.steps[vid] = { ...st, ...v, options };
-      for (const key of ['variants', 'alt', 'texts', 'best', 'hr', 'swap']) delete s.steps[vid][key];
+      for (const key of ['variants', 'alt', 'texts', 'best', 'hr', 'swap', 'fb']) delete s.steps[vid][key];
       st.alt.push(vid);
     });
     delete st.variants;
