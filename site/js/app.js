@@ -391,7 +391,7 @@
   function withLeads(g, opts) {
     const p = opts.find((o) => o.probeAsk);
     if (!p) return opts;
-    const list0 = p.probeRefused ? LEADS_SORRY : p.probeAgreed ? LEADS_AGREED : LEADS;
+    const list0 = p.probeRefused ? LEADS_SORRY : p.probeAgreed ? (p.probeSoft ? LEADS_AGREED.filter((l) => !/Супер|Окей/.test(l)) : LEADS_AGREED) : LEADS;
     // не починати з того самого слова, що й попередня репліка («О, супер, дякую!…» → «Супер. А можете…»)
     const head = String((g.log[g.log.length - 1] || {}).text || '').slice(0, 20).toLowerCase();
     const fresh = list0.filter((l) => !head.includes(l.split(/[ ,.!]/)[0].toLowerCase()));

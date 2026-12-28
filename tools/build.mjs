@@ -332,12 +332,18 @@ function addProbes(s) {
           feedback: 'Навідне питання: «так» скаже кожен. Що насправді сталося і чим усе закінчилося, не дізналися. Простіше: «Розкажіть, як усе було».', next: origNext.get(o) }
         : part ? { text: nd[0], points: 0, feedback: nd[1], reply: part, next: origNext.get(o) } : null;
       // Якщо кандидат щойно відповів на закрите питання (0), ще одне закрите поруч — перепитування.
-      const useNear = near && !saidNo && !(pts === 0 && !hrWord);
+      // Слабке питання вже було тим самим закритим, лише навідним («…часто замовляють більше, ніж планували, так?»):
+      // майже правильне «А траплялося, що…?» перепитало б те, на що кандидат щойно сказав «так».
+      const roots = (x) => new Set((String(x).toLowerCase().match(/[а-яіїєґ']{5,}/g) || []).map((w) => w.slice(0, 5)));
+      const sameAsNear = near && !hrWord && [...roots(near.text)].filter((r) => roots(t).has(r)).length >= 3;
+      const useNear = near && !saidNo && !(pts === 0 && !hrWord) && !sameAsNear;
       add[pid] = {
         stage: st.stage,
         options: [
           // probeAsk/probeRefused: app.js підставляє щоразу іншу зв'язку («Тоді спитаю інакше», «Повернуся до важливого»…).
-          { text: ask, probeAsk: ownLead || saidNo ? undefined : ask.slice(lead.length), probeRefused: refused || undefined, probeAgreed: agreed && !saidNo || undefined, points: 1,
+          { text: ask, probeAsk: ownLead || saidNo ? undefined : ask.slice(lead.length), probeRefused: refused || undefined, probeAgreed: agreed && !saidNo || undefined,
+            // згода з невтішним припущенням («від вас мало що залежало», «керівники не цінують») — без «Супер»
+            probeSoft: agreed && !saidNo && /мало що|не цінують|неправ|важко|складно|не дуже|не любите/i.test(t) || undefined, points: 1,
             feedback: hrWord ? 'Ви сказали те саме простими словами і почули, як усе було насправді. Наступного разу питайте так одразу.'
               : saidNo ? 'Не прийняли «ні» і дали подумати ще раз: такий випадок майже в кожного є. Наступного разу питайте відкрито одразу.'
               : agreed ? 'Виправилися: після навідного питання не прийняли «так» на віру, а попросили доказ. Наступного разу питайте так одразу.'
