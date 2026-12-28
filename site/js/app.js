@@ -400,6 +400,8 @@
     const n0 = (g[key] = (g[key] || 0) + 1) - 1;
     return opts.map((o, k) => {
       const lead = list[(n0 + k) % list.length];
+      // «Ви ж завжди вчасно?» — «Так» → питаємо про протилежний випадок, тож «приклад» сюди не пасує
+      if (o.probeAsk && p.probeAgreed && /не встига/i.test(o.probeAsk)) return { ...o, text: lead + 'А бувало й інакше? ' + cap(o.probeAsk) };
       if (o.probeAsk) return { ...o, text: lead + cap(p.probeAgreed && !/приклад|згадайте|пригадайте/i.test(o.probeAsk) ? 'а можете навести приклад? ' + cap(o.probeAsk) : o.probeAsk) };
       if (p.probeRefused) return { ...o, text: lead + cap(o.text.replace(/^(Зрозуміло|Добре|Розумію)\.\s*/, '')) };
       if (HAS_LEAD.test(o.text)) return o;
@@ -586,13 +588,14 @@
     // напружується лише від тиску (звинувачення, знецінення, особисте); коли керуючий підіграв чи пішов за темою кандидата — інша реакція
     if (o.points <= -2 && !PRESSURE.test(o.feedback || '') && DRIFT.test(o.feedback || '')) {
       g.drift = (g.drift || 0) + 1;
-      if (g.drift === 2) { const msg = `${nm} охоче говорить про своє, а про роботу в магазині ви поки нічого не дізналися.`; await sleep(200); addNode('note', esc(msg)); g.log[g.log.length - 1].note = msg; }
+      if (g.drift === 2 && o.next !== 'end') { const msg = `${nm} охоче говорить про своє, а про роботу в магазині ви поки нічого не дізналися.`; await sleep(200); addNode('note', esc(msg)); g.log[g.log.length - 1].note = msg; }
     }
     if (o.points <= -2 && PRESSURE.test(o.feedback || '')) {
       g.pressure += 1;
       const msg = g.pressure === 2 ? `${nm} помітно напружується: відповідає коротше й обережніше.`
         : g.pressure === 4 ? `${nm} уже насторожі: відповідає сухо й мінімально, щирості в розмові майже не лишилося.` : '';
-      if (msg) { await sleep(200); addNode('note', esc(msg)); g.log[g.log.length - 1].note = msg; }
+      // після прощання нотатка вже ні до чого: розмова скінчилася
+      if (msg && o.next !== 'end') { await sleep(200); addNode('note', esc(msg)); g.log[g.log.length - 1].note = msg; }
     }
     if (game !== g) return;
     g.waiting = false;
