@@ -398,11 +398,13 @@
     const list = fresh.length ? fresh : list0;
     const key = p.probeRefused ? 'leadSorry' : p.probeAgreed ? 'leadAgreed' : 'lead';
     const n0 = (g[key] = (g[key] || 0) + 1) - 1;
+    // «а можете навести приклад?» не тричі поспіль: по черзі з іншим формулюванням
+    const ex = p.probeAgreed ? ['а можете навести приклад? ', 'а як це було на ділі? '][n0 % 2] : '';
     return opts.map((o, k) => {
       const lead = list[(n0 + k) % list.length];
       // «Ви ж завжди вчасно?» — «Так» → питаємо про протилежний випадок, тож «приклад» сюди не пасує
       if (o.probeAsk && p.probeAgreed && /не встига/i.test(o.probeAsk)) return { ...o, text: lead + 'А бувало й інакше? ' + cap(o.probeAsk) };
-      if (o.probeAsk) return { ...o, text: lead + cap(p.probeAgreed && !/приклад|згадайте|пригадайте/i.test(o.probeAsk) ? 'а можете навести приклад? ' + cap(o.probeAsk) : o.probeAsk) };
+      if (o.probeAsk) return { ...o, text: lead + cap(p.probeAgreed && !/приклад|згадайте|пригадайте/i.test(o.probeAsk) ? ex + cap(o.probeAsk) : o.probeAsk) };
       if (p.probeRefused) return { ...o, text: lead + cap(o.text.replace(/^(Зрозуміло|Добре|Розумію)\.\s*/, '')) };
       if (HAS_LEAD.test(o.text)) return o;
       return { ...o, text: lead + o.text };
@@ -570,7 +572,13 @@
     const bestHere = bestFrom(g.s, g.stepId);
     const top = arr(st.options).reduce((a, c) => c.points + bestFrom(g.s, c.next) > a.points + bestFrom(g.s, a.next) ? c : a);
     const lost = bestHere - (o.points + bestFrom(g.s, o.next));
-    const reply = guarded(o, g.pressure);
+    let reply = guarded(o, g.pressure);
+    // коротка згода на порожню похвалу («Ага.», «Дякую.», «Ну так.»): не та сама двічі поспіль за співбесіду
+    const SHORT = ['Ага.', 'Дякую.', 'Ну так.'];
+    if (SHORT.includes(reply) && /^(Повірили|Прийняли)/.test(o.feedback || '')) {
+      if (reply === g.lastShort) reply = SHORT[(SHORT.indexOf(reply) + 1) % SHORT.length];
+      g.lastShort = reply;
+    }
     // гарний повний приклад (найкращий хід, STAR до результату) — наступна тема може початися з короткої похвали
     const praise = o.ack !== false && (typeof o.ack === 'string' || [o.evidence, o.contra].some((e) => Object.values(e || {}).some((l) => arr(l).includes('R')))) && lost <= 0 && o.points >= (typeof o.ack === 'string' ? 1 : 2) && g.pressure < 2;
     g.log.push({ step: g.stepId, stage: st.stage, text: o.text, reply: arr(reply).join(' '), points: o.points, feedback: o.feedback || '', lost,
